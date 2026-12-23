@@ -22,9 +22,8 @@ function nuevaAlerta(
   animalId: string,
   tipo: TipoAlerta,
   fecha: Fecha,
-  id: string,
 ): Alerta {
-  return { id, animalId, tipo, fecha, estado: 'Pendiente' }
+  return { id: crypto.randomUUID(), animalId, tipo, fecha, estado: 'Pendiente' }
 }
 
 export interface ResultadoEvento {
@@ -51,7 +50,6 @@ export function aplicarEvento(
         )
   const nuevas: Alerta[] = []
   let actualizado: Animal = animal
-  const idBase = evento.id
 
   switch (evento.tipo) {
     case 'Parto':
@@ -61,7 +59,6 @@ export function aplicarEvento(
           animal.id,
           'Fin de espera',
           sumarDias(evento.fecha, CONFIG.espera),
-          `${idBase}-a1`,
         ),
       )
       break
@@ -72,7 +69,6 @@ export function aplicarEvento(
           animal.id,
           'Próximo celo',
           sumarDias(evento.fecha, CONFIG.celo),
-          `${idBase}-a1`,
         ),
       )
       break
@@ -83,7 +79,6 @@ export function aplicarEvento(
           animal.id,
           'Tacto',
           sumarDias(evento.fecha, CONFIG.tacto),
-          `${idBase}-a1`,
         ),
       )
       break
@@ -98,15 +93,12 @@ export function aplicarEvento(
             animal.id,
             'Secado',
             sumarDias(parto, -CONFIG.secado),
-            `${idBase}-a1`,
           ),
-          nuevaAlerta(animal.id, 'Parto probable', parto, `${idBase}-a2`),
+          nuevaAlerta(animal.id, 'Parto probable', parto),
         )
       } else {
         actualizado = { ...animal, estado: 'Vigilancia celo' }
-        nuevas.push(
-          nuevaAlerta(animal.id, 'Vigilar celo', evento.fecha, `${idBase}-a1`),
-        )
+        nuevas.push(nuevaAlerta(animal.id, 'Vigilar celo', evento.fecha))
       }
       break
     case 'Secado':

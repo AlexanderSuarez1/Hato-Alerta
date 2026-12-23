@@ -107,6 +107,7 @@ export function VacaForm({ onTerminar }: { onTerminar: () => void }) {
   const [edad, setEdad] = useState('')
   const [registro, setRegistro] = useState<RegistroInicial>(REGISTRO_VACIO)
   const [tocados, setTocados] = useState<Partial<Record<Campo, boolean>>>({})
+  const [guardando, setGuardando] = useState(false)
 
   const erroresVaca = validarVaca({ numero, nombre, raza, edad }, animales)
   const erroresRegistro = validarRegistro(registro, hoy)
@@ -126,18 +127,23 @@ export function VacaForm({ onTerminar }: { onTerminar: () => void }) {
     ? `Secado: ${formatearFecha(resumenPrenez.secado)} (${enDias(resumenPrenez.diasSecado)}) · Parto probable: ${formatearFecha(resumenPrenez.parto)}`
     : null
 
-  function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent) {
     e.preventDefault()
-    if (!valido) return
-    const resultado = agregarVaca({
+    if (!valido || guardando) return
+    setGuardando(true)
+    const resultado = await agregarVaca({
       numero,
       nombre,
       raza,
       edad: Number(edad),
       registro,
     })
+    setGuardando(false)
     if (!resultado.ok) {
-      setTocados((t) => ({ ...t, numero: true }))
+      if (resultado.error.includes('número')) {
+        setTocados((t) => ({ ...t, numero: true }))
+      }
+      toast.error(resultado.error)
       return
     }
     const aviso = textoPrenez ?? resultado.resumen
@@ -375,10 +381,10 @@ export function VacaForm({ onTerminar }: { onTerminar: () => void }) {
       <div className="flex flex-col gap-3 pt-2">
         <Button
           type="submit"
-          disabled={!valido}
+          disabled={!valido || guardando}
           className="h-16 rounded-2xl text-xl font-bold"
         >
-          Guardar vaca
+          {guardando ? 'Guardando…' : 'Guardar vaca'}
         </Button>
         <Button
           type="button"

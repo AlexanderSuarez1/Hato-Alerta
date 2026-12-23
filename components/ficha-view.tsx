@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
 import { AlertTriangle, ArrowLeft, CloudOff } from 'lucide-react'
 import { AlertaItem, textoRelativo } from '@/components/alerta-item'
 import { EstadoBadge } from '@/components/estado-badge'
@@ -31,6 +32,15 @@ export function FichaView({ id }: { id: string }) {
   const { animales, eventos, alertas, hoy, marcarHecha } = useHato()
   const [tipo, setTipo] = useState<TipoEvento | null>(null)
   const [otroEvento, setOtroEvento] = useState(false)
+  const [marcandoId, setMarcandoId] = useState<string | null>(null)
+
+  async function completar(alertaId: string) {
+    if (marcandoId) return
+    setMarcandoId(alertaId)
+    const resultado = await marcarHecha(alertaId)
+    setMarcandoId(null)
+    if (!resultado.ok) toast.error(resultado.error)
+  }
 
   const animal = animales.find((a) => a.id === id)
 
@@ -172,7 +182,8 @@ export function FichaView({ id }: { id: string }) {
                 animal={animal}
                 nivel={nivelAlerta(a, hoy)}
                 hoy={hoy}
-                onHecho={() => marcarHecha(a.id)}
+                guardando={marcandoId === a.id}
+                onHecho={() => void completar(a.id)}
               />
             ))}
           </ul>

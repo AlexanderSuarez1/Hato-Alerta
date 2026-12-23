@@ -39,6 +39,7 @@ export function EventoForm({
   const [detalle, setDetalle] = useState('')
   const [fechaTocada, setFechaTocada] = useState(false)
   const [detalleTocado, setDetalleTocado] = useState(false)
+  const [guardando, setGuardando] = useState(false)
 
   const animal = animales.find((a) => a.id === animalId)
   const opciones = OPCIONES_DETALLE[tipo]
@@ -53,12 +54,23 @@ export function EventoForm({
     : { tipo: 'No se encontró esta vaca' }
   const valido = Object.keys(errores).length === 0
 
-  function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent) {
     e.preventDefault()
-    if (!valido) return
-    const resumen = registrarEvento({ animalId, tipo, fecha, detalle: detalle.trim() })
+    if (!valido || guardando) return
+    setGuardando(true)
+    const resultado = await registrarEvento({
+      animalId,
+      tipo,
+      fecha,
+      detalle: detalle.trim(),
+    })
+    setGuardando(false)
+    if (!resultado.ok) {
+      toast.error(resultado.error)
+      return
+    }
     toast.success(`${tipo} registrado`, {
-      description: resumen ? `Aviso creado — ${resumen}` : undefined,
+      description: resultado.resumen ? `Aviso creado — ${resultado.resumen}` : undefined,
     })
     onTerminar()
   }
@@ -145,10 +157,10 @@ export function EventoForm({
       <div className="flex flex-col gap-3">
         <Button
           type="submit"
-          disabled={!valido}
+          disabled={!valido || guardando}
           className="h-16 rounded-2xl text-xl font-bold"
         >
-          Guardar
+          {guardando ? 'Guardando…' : 'Guardar'}
         </Button>
         <Button
           type="button"

@@ -33,13 +33,14 @@ export function AlertaItem({
   nivel,
   hoy,
   onHecho,
+  guardando,
 }: {
   alerta: Alerta
   animal: Pick<Animal, 'numero' | 'nombre'>
-
   nivel: NivelAlerta
   hoy: string
   onHecho?: () => void
+  guardando?: boolean
 }) {
   return (
     <li
@@ -64,11 +65,12 @@ export function AlertaItem({
       {onHecho && (
         <Button
           onClick={onHecho}
+          disabled={guardando}
           className="h-14 shrink-0 gap-2 px-5 text-lg font-bold"
           aria-label={`Marcar como hecha: ${alerta.tipo} de la vaca ${etiquetaVaca(animal)}`}
         >
           <Check className="size-5" aria-hidden />
-          Hecho
+          {guardando ? 'Guardando…' : 'Hecho'}
         </Button>
       )}
     </li>

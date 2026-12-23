@@ -1,6 +1,8 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
 import { AlertTriangle, ChevronRight, PartyPopper } from 'lucide-react'
 import { AlertaItem } from '@/components/alerta-item'
 import { diasAbiertos, enRiesgo, nivelAlerta, ordenarAlertas } from '@/lib/rules'
@@ -9,6 +11,15 @@ import { etiquetaAviso } from '@/lib/validacion'
 
 export function HoyView() {
   const { animales, alertas, hoy, marcarHecha } = useHato()
+  const [marcandoId, setMarcandoId] = useState<string | null>(null)
+
+  async function completar(alertaId: string) {
+    if (marcandoId) return
+    setMarcandoId(alertaId)
+    const resultado = await marcarHecha(alertaId)
+    setMarcandoId(null)
+    if (!resultado.ok) toast.error(resultado.error)
+  }
 
   const enPeligro = animales.filter((a) => enRiesgo(a, hoy))
   const idsVigentes = new Set(animales.map((a) => a.id))
@@ -75,7 +86,8 @@ export function HoyView() {
                 animal={animalDe(alerta.animalId)}
                 nivel={nivelAlerta(alerta, hoy)}
                 hoy={hoy}
-                onHecho={() => marcarHecha(alerta.id)}
+                guardando={marcandoId === alerta.id}
+                onHecho={() => void completar(alerta.id)}
               />
             ))}
           </ul>

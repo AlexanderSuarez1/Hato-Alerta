@@ -57,7 +57,9 @@ export function HatoView() {
 
       {lista.length === 0 ? (
         <p className="rounded-2xl border-2 border-dashed p-8 text-center text-lg text-muted-foreground">
-          No hay vacas con ese número o nombre.
+          {animales.length === 0
+            ? 'Todavía no hay vacas en tu hato. Toca "+ Vaca" para agregar la primera.'
+            : 'No hay vacas con ese número o nombre.'}
         </p>
       ) : (
         <ul className="flex flex-col gap-3">
