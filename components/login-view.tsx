@@ -17,7 +17,9 @@ export function LoginView() {
   const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
-    if (listo && usuario) router.replace('/hoy')
+    if (listo && usuario) {
+      router.replace(usuario.rol === 'super_admin' ? '/miepoleo' : '/hoy')
+    }
   }, [listo, usuario, router])
 
   async function manejarEnvio(e: FormEvent) {
@@ -34,7 +36,7 @@ export function LoginView() {
       setError(resultado.error)
       return
     }
-    router.replace('/hoy')
+    router.replace(resultado.rol === 'super_admin' ? '/miepoleo' : '/hoy')
     router.refresh()
   }
 

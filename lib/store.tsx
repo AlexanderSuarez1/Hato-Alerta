@@ -77,7 +77,7 @@ interface HatoContext extends DatosHato {
   iniciarSesion: (
     email: string,
     password: string,
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; rol: Rol } | { ok: false; error: string }>
   salir: () => Promise<void>
   agregarVaca: (v: {
     numero: string
@@ -161,13 +161,20 @@ async function cargarPerfil(
   if (error || !perfil || !perfil.activo) return null
 
   let fincaNombre: string | null = null
+  let fincaActiva = true
+  let fincaPlan: string | null = null
+  let limiteAnimales: number | null = null
+
   if (perfil.finca_id) {
     const { data: finca } = await supabase
       .from('fincas')
-      .select('nombre')
+      .select('nombre, activa, plan, limite_animales')
       .eq('id', perfil.finca_id)
       .maybeSingle()
     fincaNombre = finca?.nombre ?? null
+    fincaActiva = finca?.activa ?? false
+    fincaPlan = finca?.plan ?? null
+    limiteAnimales = finca?.limite_animales ?? null
   }
 
   return {
@@ -176,6 +183,9 @@ async function cargarPerfil(
     rol: perfil.rol as Rol,
     fincaId: perfil.finca_id,
     fincaNombre,
+    fincaActiva,
+    fincaPlan,
+    limiteAnimales,
   }
 }
 
@@ -262,7 +272,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!authLista) return
     const fincaId = usuario?.fincaId
-    if (!fincaId || !tieneConfigSupabase()) {
+    if (!fincaId || !usuario?.fincaActiva || !tieneConfigSupabase()) {
       setDatos(DATOS_VACIOS)
       setHatoCargado(true)
       return
@@ -308,7 +318,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelado = true
     }
-  }, [authLista, usuario?.fincaId])
+  }, [authLista, usuario?.fincaId, usuario?.fincaActiva])
 
   const iniciarSesion = useCallback<HatoContext['iniciarSesion']>(
     async (email, password) => {
@@ -340,7 +350,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         }
         setUsuario(perfil)
         setAuthLista(true)
-        return { ok: true }
+        return { ok: true, rol: perfil.rol }
       } finally {
         iniciandoRef.current = false
       }
@@ -363,6 +373,21 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       const fincaId = usuario?.fincaId
       if (!fincaId || !usuario) {
         return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      if (!usuario.fincaActiva) {
+        return {
+          ok: false,
+          error: 'Tu finca está suspendida. Contacta al administrador.',
+        }
+      }
+      if (
+        usuario.limiteAnimales !== null &&
+        datos.animales.length >= usuario.limiteAnimales
+      ) {
+        return {
+          ok: false,
+          error: `Alcanzaste el límite de ${usuario.limiteAnimales} animales de tu plan.`,
+        }
       }
       const limpio = numero.trim()
       if (datos.animales.some((a) => a.numero === limpio)) {
@@ -411,6 +436,18 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       if (errorAnimal) {
         if (errorAnimal.code === '23505') {
           return { ok: false, error: 'Ya existe una vaca con ese número' }
+        }
+        if (errorAnimal.message.includes('FINCA_INACTIVA')) {
+          return {
+            ok: false,
+            error: 'Tu finca está suspendida. Contacta al administrador.',
+          }
+        }
+        if (errorAnimal.message.includes('LIMITE_ANIMALES_ALCANZADO')) {
+          return {
+            ok: false,
+            error: 'Alcanzaste el límite de animales permitido por tu plan.',
+          }
         }
         return { ok: false, error: 'No se pudo guardar la vaca. Intente de nuevo.' }
       }

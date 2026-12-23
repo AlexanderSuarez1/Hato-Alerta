@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { etiquetaVaca } from '@/lib/validacion'
 
 export function HatoView() {
-  const { animales, hoy } = useHato()
+  const { animales, hoy, usuario } = useHato()
   const [busqueda, setBusqueda] = useState('')
   const [agregando, setAgregando] = useState(false)
 
@@ -28,9 +28,16 @@ export function HatoView() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-heading text-2xl font-bold">
-          Mi hato <span className="text-muted-foreground">({animales.length})</span>
-        </h2>
+        <div>
+          <h2 className="font-heading text-2xl font-bold">
+            Mi hato <span className="text-muted-foreground">({animales.length})</span>
+          </h2>
+          {usuario?.rol === 'propietario' && usuario.limiteAnimales !== null && (
+            <p className="text-sm font-semibold text-muted-foreground">
+              {animales.length} / {usuario.limiteAnimales} animales
+            </p>
+          )}
+        </div>
         <Button
           onClick={() => setAgregando(true)}
           className="h-14 gap-2 px-5 text-lg font-bold"

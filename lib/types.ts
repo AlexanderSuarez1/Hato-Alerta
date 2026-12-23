@@ -43,6 +43,9 @@ export interface PerfilUsuario {
   rol: Rol
   fincaId: string | null
   fincaNombre: string | null
+  fincaActiva: boolean
+  fincaPlan: string | null
+  limiteAnimales: number | null
 }
 
 // Formato AAAA-MM-DD

@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, type ReactNode } from 'react'
-import { CalendarCheck, ClipboardList, LogOut, PawPrint } from 'lucide-react'
+import { CalendarCheck, ClipboardList, LogOut, PawPrint, ShieldAlert } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useHato } from '@/lib/store'
 import type { Rol } from '@/lib/types'
@@ -39,6 +40,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const rolTexto = ETIQUETA_ROL[usuario.rol]
+
+  if (usuario.rol !== 'super_admin' && !usuario.fincaActiva) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 px-6 py-10">
+        <span className="flex size-16 items-center justify-center rounded-2xl bg-destructive/15 text-destructive">
+          <ShieldAlert className="size-9" aria-hidden />
+        </span>
+        <div className="flex flex-col gap-2">
+          <h1 className="font-heading text-3xl font-extrabold">Cuenta suspendida</h1>
+          <p className="text-lg text-muted-foreground">
+            La finca {usuario.fincaNombre ?? ''} se encuentra suspendida en este momento. Contacta al administrador para reactivar el servicio.
+          </p>
+        </div>
+        <Button
+          onClick={async () => {
+            await salir()
+            router.replace('/login')
+            router.refresh()
+          }}
+          className="h-14 gap-2 rounded-2xl text-lg font-bold"
+        >
+          <LogOut className="size-5" aria-hidden />
+          Cerrar sesión
+        </Button>
+      </main>
+    )
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">

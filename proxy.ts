@@ -13,11 +13,18 @@ function redirigirConCookies(
 
 export async function proxy(request: NextRequest) {
   const ruta = request.nextUrl.pathname
+  if (ruta === '/auth/callback') {
+    return NextResponse.next({ request })
+  }
+
+  const esAdmin = ruta === '/miepoleo' || ruta.startsWith('/miepoleo/')
   const esProtegida =
     ruta === '/hoy' ||
     ruta === '/hato' ||
     ruta.startsWith('/hato/') ||
-    ruta === '/reporte'
+    ruta === '/reporte' ||
+    ruta === '/nueva-clave' ||
+    esAdmin
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -54,8 +61,22 @@ export async function proxy(request: NextRequest) {
     return redirigirConCookies('/login', request, response)
   }
 
-  if (user && (ruta === '/' || ruta === '/login')) {
-    return redirigirConCookies('/hoy', request, response)
+  if (user && (ruta === '/' || ruta === '/login' || esAdmin)) {
+    const { data: perfil } = await supabase
+      .from('perfiles')
+      .select('rol, activo')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    const esSuperAdmin = perfil?.rol === 'super_admin' && perfil?.activo === true
+
+    if (esAdmin && !esSuperAdmin) {
+      return redirigirConCookies('/hoy', request, response)
+    }
+
+    if (ruta === '/' || ruta === '/login') {
+      return redirigirConCookies(esSuperAdmin ? '/miepoleo' : '/hoy', request, response)
+    }
   }
 
   return response
