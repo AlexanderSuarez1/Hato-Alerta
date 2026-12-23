@@ -1,0 +1,41 @@
+import type { Metadata, Viewport } from 'next'
+import { Bricolage_Grotesque, Nunito } from 'next/font/google'
+import { HatoProvider } from '@/lib/store'
+import { Toaster } from '@/components/ui/sonner'
+import './globals.css'
+
+const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito' })
+const bricolage = Bricolage_Grotesque({
+  subsets: ['latin'],
+  variable: '--font-bricolage',
+})
+
+export const metadata: Metadata = {
+  title: 'HatoAlerta · Planificador de reproducción',
+  description:
+    'Planifica partos, celos, servicios y tactos de tu hato lechero. Avisos claros para pequeños productores.',
+}
+
+export const viewport: Viewport = {
+  themeColor: '#2f6b45',
+  width: 'device-width',
+  initialScale: 1,
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html
+      lang="es"
+      className={`${nunito.variable} ${bricolage.variable} bg-background`}
+    >
+      <body className="font-sans antialiased">
+        <HatoProvider>
+          {children}
+          <Toaster position="top-center" />
+        </HatoProvider>
+      </body>
+    </html>
+  )
+}

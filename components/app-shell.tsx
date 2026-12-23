@@ -1,0 +1,91 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, type ReactNode } from 'react'
+import { CalendarCheck, ClipboardList, LogOut, PawPrint } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useHato } from '@/lib/store'
+import { OnlineBadge } from '@/components/online-badge'
+
+const PESTANAS = [
+  { href: '/hoy', texto: 'Hoy', icono: CalendarCheck },
+  { href: '/hato', texto: 'Hato', icono: PawPrint },
+  { href: '/reporte', texto: 'Reporte', icono: ClipboardList },
+]
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { listo, usuario, salir } = useHato()
+  const router = useRouter()
+  const ruta = usePathname()
+
+  useEffect(() => {
+    if (listo && !usuario) router.replace('/login')
+  }, [listo, usuario, router])
+
+  if (!listo || !usuario) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        <p className="text-lg text-muted-foreground">Cargando…</p>
+      </main>
+    )
+  }
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">
+      <header className="sticky top-0 z-20 bg-primary px-4 pt-3 pb-3 text-primary-foreground">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-heading text-2xl font-bold tracking-tight">
+            HatoAlerta
+          </h1>
+          <button
+            type="button"
+            onClick={() => {
+              salir()
+              router.replace('/login')
+            }}
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-primary-foreground/15"
+            aria-label={`Salir de la sesión de ${usuario}`}
+          >
+            {usuario}
+            <LogOut className="size-4" aria-hidden />
+          </button>
+        </div>
+        <OnlineBadge />
+      </header>
+
+      <main className="flex-1 px-4 pt-5 pb-28">{children}</main>
+
+      <nav
+        aria-label="Navegación principal"
+        className="fixed inset-x-0 bottom-0 z-20 border-t bg-card"
+      >
+        <ul className="mx-auto flex max-w-lg">
+          {PESTANAS.map(({ href, texto, icono: Icono }) => {
+            const activa = ruta === href || ruta.startsWith(`${href}/`)
+            return (
+              <li key={href} className="flex-1">
+                <Link
+                  href={href}
+                  aria-current={activa ? 'page' : undefined}
+                  className={cn(
+                    'flex h-16 flex-col items-center justify-center gap-1 text-sm font-bold',
+                    activa
+                      ? 'text-primary'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icono
+                    className={cn('size-6', activa && 'stroke-[2.5]')}
+                    aria-hidden
+                  />
+                  {texto}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
+    </div>
+  )
+}
