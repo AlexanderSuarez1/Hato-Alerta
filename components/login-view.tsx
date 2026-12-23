@@ -1,24 +1,42 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Milk, Tractor, UserRound } from 'lucide-react'
+import { Milk } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useHato } from '@/lib/store'
-import type { Rol } from '@/lib/types'
-
-const ROLES: { rol: Rol; ayuda: string; icono: typeof UserRound }[] = [
-  { rol: 'Propietario', ayuda: 'Dueño de la finca', icono: UserRound },
-  { rol: 'Mayordomo', ayuda: 'Encargado del hato', icono: Tractor },
-]
 
 export function LoginView() {
-  const { listo, usuario, entrar } = useHato()
+  const { listo, usuario, iniciarSesion } = useHato()
   const router = useRouter()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
     if (listo && usuario) router.replace('/hoy')
   }, [listo, usuario, router])
+
+  async function manejarEnvio(e: FormEvent) {
+    e.preventDefault()
+    if (!email.trim() || !password) {
+      setError('Escriba su correo y contraseña.')
+      return
+    }
+    setError(null)
+    setEnviando(true)
+    const resultado = await iniciarSesion(email, password)
+    setEnviando(false)
+    if (!resultado.ok) {
+      setError(resultado.error)
+      return
+    }
+    router.replace('/hoy')
+    router.refresh()
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-10 px-6 py-10">
@@ -36,29 +54,54 @@ export function LoginView() {
         </div>
       </div>
 
-      <section aria-labelledby="quien" className="flex flex-col gap-4">
-        <h2 id="quien" className="text-xl font-bold">
-          ¿Quién entra?
-        </h2>
-        {ROLES.map(({ rol, ayuda, icono: Icono }) => (
-          <Button
-            key={rol}
-            disabled={!listo}
-            onClick={() => {
-              entrar(rol)
-              router.replace('/hoy')
-            }}
-            variant={rol === 'Propietario' ? 'default' : 'secondary'}
-            className="h-20 justify-start gap-4 rounded-2xl px-6 text-left"
+      <form onSubmit={manejarEnvio} noValidate className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="email" className="text-lg font-bold">
+            Correo electrónico
+          </Label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="correo@finca.com"
+            className="h-14 rounded-2xl text-lg md:text-lg"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="password" className="text-lg font-bold">
+            Contraseña
+          </Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Tu contraseña"
+            className="h-14 rounded-2xl text-lg md:text-lg"
+          />
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-2xl border-2 border-destructive/50 bg-destructive/10 p-4 text-base font-semibold text-destructive"
           >
-            <Icono className="size-8" aria-hidden />
-            <span className="flex flex-col">
-              <span className="text-xl font-bold">{rol}</span>
-              <span className="text-base font-medium opacity-80">{ayuda}</span>
-            </span>
-          </Button>
-        ))}
-      </section>
+            {error}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          disabled={enviando}
+          className="h-16 rounded-2xl text-xl font-bold"
+        >
+          {enviando ? 'Entrando…' : 'Iniciar sesión'}
+        </Button>
+      </form>
     </main>
   )
 }

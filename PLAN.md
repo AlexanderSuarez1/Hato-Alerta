@@ -4,8 +4,8 @@
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Supabase · pnpm
 
 ## Etapas
-- [ ] **Etapa 0 (ACTIVA):** Inicialización limpia del repositorio, reglas, limpieza de base y build estricto.
-- [ ] **Etapa 1:** Supabase Auth, tablas `fincas` y `perfiles`, login real y `middleware.ts`.
+- [x] **Etapa 0:** Inicialización limpia del repositorio, reglas, limpieza de base y build estricto.
+- [ ] **Etapa 1 (ACTIVA):** Supabase Auth, tablas `fincas` y `perfiles`, login real y `middleware.ts`.
 - [ ] **Etapa 2:** Tablas `animales`, `eventos`, `alertas`, `auditoria`, políticas RLS y migración del store a Supabase.
 - [ ] **Etapa 3:** Panel oculto de `super_admin` y control de límites de animales por plan.
 - [ ] **Etapa 4:** Flujo de aprobación de altas/eventos del mayordomo y baja lógica ("Sacar del hato") exclusiva del propietario.

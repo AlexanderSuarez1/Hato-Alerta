@@ -6,7 +6,14 @@ import { useEffect, type ReactNode } from 'react'
 import { CalendarCheck, ClipboardList, LogOut, PawPrint } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useHato } from '@/lib/store'
+import type { Rol } from '@/lib/types'
 import { OnlineBadge } from '@/components/online-badge'
+
+const ETIQUETA_ROL: Record<Rol, string> = {
+  super_admin: 'Admin',
+  propietario: 'Propietario',
+  mayordomo: 'Mayordomo',
+}
 
 const PESTANAS = [
   { href: '/hoy', texto: 'Hoy', icono: CalendarCheck },
@@ -31,6 +38,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     )
   }
 
+  const rolTexto = ETIQUETA_ROL[usuario.rol]
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">
       <header className="sticky top-0 z-20 bg-primary px-4 pt-3 pb-3 text-primary-foreground">
@@ -40,14 +49,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </h1>
           <button
             type="button"
-            onClick={() => {
-              salir()
+            onClick={async () => {
+              await salir()
               router.replace('/login')
+              router.refresh()
             }}
             className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-primary-foreground/15"
-            aria-label={`Salir de la sesión de ${usuario}`}
+            aria-label={`Salir de la sesión de ${rolTexto}`}
           >
-            {usuario}
+            {rolTexto}
             <LogOut className="size-4" aria-hidden />
           </button>
         </div>

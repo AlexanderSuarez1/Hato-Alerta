@@ -35,7 +35,15 @@ export type TipoAlerta =
 
 export type EstadoAlerta = 'Pendiente' | 'Hecha'
 
-export type Rol = 'Propietario' | 'Mayordomo'
+export type Rol = 'super_admin' | 'propietario' | 'mayordomo'
+
+export interface PerfilUsuario {
+  id: string
+  nombre: string
+  rol: Rol
+  fincaId: string | null
+  fincaNombre: string | null
+}
 
 // Formato AAAA-MM-DD
 export type Fecha = string

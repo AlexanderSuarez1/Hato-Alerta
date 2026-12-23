@@ -6,17 +6,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { formatearFecha, hoy as hoyISO } from './fechas'
 import { aplicarEvento, eventosIniciales } from './rules'
 import { crearDatosEjemplo } from './seed'
+import { createClient } from './supabase/client'
 import type {
   Alerta,
   Animal,
   Evento,
   Fecha,
+  PerfilUsuario,
   RegistroInicial,
   Rol,
   TipoEvento,
@@ -25,33 +28,35 @@ import type {
 const CLAVE = 'hatoalerta:v3'
 const NOMBRE_ELIMINADO = 'Estrella'
 
-function sinEliminadas(datos: Datos): Datos {
+function sinEliminadas(datos: DatosHato): DatosHato {
   const ids = new Set(
     datos.animales.filter((a) => a.nombre === NOMBRE_ELIMINADO).map((a) => a.id),
   )
   if (ids.size === 0) return datos
   return {
-    ...datos,
     animales: datos.animales.filter((a) => !ids.has(a.id)),
     eventos: datos.eventos.filter((e) => !ids.has(e.animalId)),
     alertas: datos.alertas.filter((a) => !ids.has(a.animalId)),
   }
 }
 
-interface Datos {
+interface DatosHato {
   animales: Animal[]
   eventos: Evento[]
   alertas: Alerta[]
-  usuario: Rol | null
 }
 
-interface HatoContext extends Datos {
+interface HatoContext extends DatosHato {
+  usuario: PerfilUsuario | null
   listo: boolean
   enLinea: boolean
   pendientes: number
   hoy: Fecha
-  entrar: (rol: Rol) => void
-  salir: () => void
+  iniciarSesion: (
+    email: string,
+    password: string,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  salir: () => Promise<void>
   agregarVaca: (v: {
     numero: string
     nombre: string
@@ -82,20 +87,74 @@ function textoAvisos(nuevas: Alerta[], hoy: Fecha): string {
     .join(' · ')
 }
 
-function cargar(hoy: Fecha): Datos {
+function cargar(hoy: Fecha): DatosHato {
   try {
     const crudo = localStorage.getItem(CLAVE)
-    if (crudo) return sinEliminadas(JSON.parse(crudo) as Datos)
+    if (crudo) {
+      const parsed = JSON.parse(crudo) as Partial<DatosHato>
+      if (
+        Array.isArray(parsed.animales) &&
+        Array.isArray(parsed.eventos) &&
+        Array.isArray(parsed.alertas)
+      ) {
+        return sinEliminadas({
+          animales: parsed.animales,
+          eventos: parsed.eventos,
+          alertas: parsed.alertas,
+        })
+      }
+    }
   } catch {
     // datos dañados: se vuelve a crear el ejemplo
   }
-  return sinEliminadas({ ...crearDatosEjemplo(hoy), usuario: null })
+  return sinEliminadas(crearDatosEjemplo(hoy))
+}
+
+function tieneConfigSupabase() {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  )
+}
+
+async function cargarPerfil(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+): Promise<PerfilUsuario | null> {
+  const { data: perfil, error } = await supabase
+    .from('perfiles')
+    .select('id, nombre, rol, finca_id, activo')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (error || !perfil || !perfil.activo) return null
+
+  let fincaNombre: string | null = null
+  if (perfil.finca_id) {
+    const { data: finca } = await supabase
+      .from('fincas')
+      .select('nombre')
+      .eq('id', perfil.finca_id)
+      .maybeSingle()
+    fincaNombre = finca?.nombre ?? null
+  }
+
+  return {
+    id: perfil.id,
+    nombre: perfil.nombre,
+    rol: perfil.rol as Rol,
+    fincaId: perfil.finca_id,
+    fincaNombre,
+  }
 }
 
 export function HatoProvider({ children }: { children: ReactNode }) {
-  const [datos, setDatos] = useState<Datos | null>(null)
+  const [datos, setDatos] = useState<DatosHato | null>(null)
+  const [usuario, setUsuario] = useState<PerfilUsuario | null>(null)
+  const [authLista, setAuthLista] = useState(false)
   const [enLinea, setEnLinea] = useState(true)
   const [hoy, setHoy] = useState<Fecha>(() => hoyISO())
+  const iniciandoRef = useRef(false)
 
   useEffect(() => {
     const fecha = hoyISO()
@@ -113,6 +172,62 @@ export function HatoProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (!tieneConfigSupabase()) {
+      setAuthLista(true)
+      return
+    }
+
+    const supabase = createClient()
+    let cancelado = false
+
+    async function hidratarSesion() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (cancelado) return
+      if (!user) {
+        setUsuario(null)
+        setAuthLista(true)
+        return
+      }
+      const perfil = await cargarPerfil(supabase, user.id)
+      if (cancelado) return
+      if (!perfil) {
+        await supabase.auth.signOut()
+        setUsuario(null)
+      } else {
+        setUsuario(perfil)
+      }
+      setAuthLista(true)
+    }
+
+    void hidratarSesion()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION' || iniciandoRef.current) return
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setUsuario(null)
+        setAuthLista(true)
+        return
+      }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        void cargarPerfil(supabase, session.user.id).then((perfil) => {
+          if (cancelado) return
+          setUsuario(perfil)
+          setAuthLista(true)
+        })
+      }
+    })
+
+    return () => {
+      cancelado = true
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
     if (datos) localStorage.setItem(CLAVE, JSON.stringify(datos))
   }, [datos])
 
@@ -125,14 +240,51 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     )
   }, [enLinea, datos?.eventos])
 
-  const entrar = useCallback(
-    (rol: Rol) => setDatos((d) => (d ? { ...d, usuario: rol } : d)),
+  const iniciarSesion = useCallback<HatoContext['iniciarSesion']>(
+    async (email, password) => {
+      if (!tieneConfigSupabase()) {
+        return {
+          ok: false,
+          error: 'Falta configurar las variables de entorno de Supabase.',
+        }
+      }
+
+      const supabase = createClient()
+      iniciandoRef.current = true
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        })
+        if (error || !data.user) {
+          return { ok: false, error: 'Correo o contraseña incorrectos.' }
+        }
+        const perfil = await cargarPerfil(supabase, data.user.id)
+        if (!perfil) {
+          await supabase.auth.signOut()
+          setUsuario(null)
+          return {
+            ok: false,
+            error: 'Tu cuenta no tiene un perfil asignado en HatoAlerta.',
+          }
+        }
+        setUsuario(perfil)
+        setAuthLista(true)
+        return { ok: true }
+      } finally {
+        iniciandoRef.current = false
+      }
+    },
     [],
   )
-  const salir = useCallback(
-    () => setDatos((d) => (d ? { ...d, usuario: null } : d)),
-    [],
-  )
+
+  const salir = useCallback(async () => {
+    if (tieneConfigSupabase()) {
+      const supabase = createClient()
+      await supabase.auth.signOut()
+    }
+    setUsuario(null)
+  }, [])
 
   const agregarVaca = useCallback<HatoContext['agregarVaca']>(
     ({ numero, nombre, raza, edad, registro }) => {
@@ -244,18 +396,29 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       animales: datos?.animales ?? [],
       eventos: datos?.eventos ?? [],
       alertas: datos?.alertas ?? [],
-      usuario: datos?.usuario ?? null,
-      listo: datos !== null,
+      usuario,
+      listo: datos !== null && authLista,
       enLinea,
       pendientes: datos?.eventos.filter((e) => !e.sincronizado).length ?? 0,
       hoy,
-      entrar,
+      iniciarSesion,
       salir,
       agregarVaca,
       registrarEvento,
       marcarHecha,
     }),
-    [datos, enLinea, hoy, entrar, salir, agregarVaca, registrarEvento, marcarHecha],
+    [
+      datos,
+      usuario,
+      authLista,
+      enLinea,
+      hoy,
+      iniciarSesion,
+      salir,
+      agregarVaca,
+      registrarEvento,
+      marcarHecha,
+    ],
   )
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
