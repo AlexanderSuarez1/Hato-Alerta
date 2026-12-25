@@ -220,3 +220,45 @@ export function fechasPrenez(
   const secado = sumarDias(parto, -CONFIG.secado)
   return { secado, diasSecado: diasEntre(hoy, secado), parto }
 }
+
+export function recalcularAnimal(
+  animalBase: Animal,
+  eventosAnimal: Evento[],
+  alertasPrevias: Alerta[],
+): { animal: Animal; alertas: Alerta[] } {
+  const ordenados = eventosAnimal
+    .map((evento, indice) => ({ evento, indice }))
+    .sort(
+      (a, b) =>
+        a.evento.fecha.localeCompare(b.evento.fecha) || a.indice - b.indice,
+    )
+    .map((item) => item.evento)
+
+  let animal: Animal = {
+    ...animalBase,
+    estado: 'Vacía',
+    ultimoParto: undefined,
+    ultimoServicio: undefined,
+  }
+  let alertas: Alerta[] = []
+
+  for (const evento of ordenados) {
+    const resultado = aplicarEvento(animal, evento, alertas)
+    animal = resultado.animal
+    alertas = resultado.alertas
+  }
+
+  const hechasPrevias = new Set(
+    alertasPrevias
+      .filter((a) => a.animalId === animalBase.id && a.estado === 'Hecha')
+      .map((a) => `${a.tipo}|${a.fecha}`),
+  )
+
+  const alertasAjustadas = alertas.map((a) =>
+    hechasPrevias.has(`${a.tipo}|${a.fecha}`)
+      ? { ...a, estado: 'Hecha' as const }
+      : a,
+  )
+
+  return { animal, alertas: alertasAjustadas }
+}

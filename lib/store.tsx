@@ -12,13 +12,14 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { formatearFecha, hoy as hoyISO } from './fechas'
-import { aplicarEvento, eventosIniciales } from './rules'
+import { aplicarEvento, eventosIniciales, recalcularAnimal } from './rules'
 import { createClient } from './supabase/client'
 import type {
   Alerta,
   Animal,
   Evento,
   Fecha,
+  MotivoBaja,
   PerfilUsuario,
   RegistroInicial,
   Rol,
@@ -46,6 +47,9 @@ interface AnimalRow {
   estado: Animal['estado']
   ultimo_parto: string | null
   ultimo_servicio: string | null
+  activa: boolean
+  motivo_baja: MotivoBaja | null
+  fecha_baja: string | null
 }
 
 interface EventoRow {
@@ -68,6 +72,8 @@ type ResultadoOperacion =
   | { ok: true; resumen: string }
   | { ok: false; error: string }
 
+type ResultadoSimple = { ok: true } | { ok: false; error: string }
+
 interface HatoContext extends DatosHato {
   usuario: PerfilUsuario | null
   listo: boolean
@@ -86,15 +92,27 @@ interface HatoContext extends DatosHato {
     edad: number
     registro: RegistroInicial
   }) => Promise<ResultadoOperacion>
+  editarVaca: (
+    id: string,
+    v: { numero: string; nombre: string; raza: string; edad: number },
+  ) => Promise<ResultadoSimple>
+  darDeBajaVaca: (
+    id: string,
+    datosBaja: { motivo: MotivoBaja; fecha: Fecha },
+  ) => Promise<ResultadoSimple>
+  reactivarVaca: (id: string) => Promise<ResultadoSimple>
   registrarEvento: (e: {
     animalId: string
     tipo: TipoEvento
     fecha: Fecha
     detalle: string
   }) => Promise<ResultadoOperacion>
-  marcarHecha: (
-    alertaId: string,
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  editarEvento: (
+    eventoId: string,
+    cambios: { fecha: Fecha; detalle: string },
+  ) => Promise<ResultadoSimple>
+  eliminarEvento: (eventoId: string) => Promise<ResultadoSimple>
+  marcarHecha: (alertaId: string) => Promise<ResultadoSimple>
 }
 
 const Contexto = createContext<HatoContext | null>(null)
@@ -109,6 +127,9 @@ function mapAnimal(r: AnimalRow): Animal {
     estado: r.estado,
     ultimoParto: r.ultimo_parto ?? undefined,
     ultimoServicio: r.ultimo_servicio ?? undefined,
+    activa: r.activa,
+    motivoBaja: r.motivo_baja ?? undefined,
+    fechaBaja: r.fecha_baja ?? undefined,
   }
 }
 
@@ -139,6 +160,19 @@ function textoAvisos(nuevas: Alerta[], hoy: Fecha): string {
       a.fecha === hoy ? `${a.tipo}: hoy` : `${a.tipo}: ${formatearFecha(a.fecha)}`,
     )
     .join(' · ')
+}
+
+function traducirErrorAnimal(error: { code?: string; message: string }): string {
+  if (error.code === '23505') {
+    return 'Ya existe una vaca activa con ese número'
+  }
+  if (error.message.includes('FINCA_INACTIVA')) {
+    return 'Tu finca está suspendida. Contacta al administrador.'
+  }
+  if (error.message.includes('LIMITE_ANIMALES_ALCANZADO')) {
+    return 'Alcanzaste el límite de animales permitido por tu plan.'
+  }
+  return 'No se pudo guardar la vaca. Intente de nuevo.'
 }
 
 function tieneConfigSupabase() {
@@ -187,6 +221,55 @@ async function cargarPerfil(
     fincaPlan,
     limiteAnimales,
   }
+}
+
+async function sincronizarRecalculo(
+  supabase: ReturnType<typeof createClient>,
+  fincaId: string,
+  animal: Animal,
+  alertasNuevas: Alerta[],
+): Promise<string | null> {
+  const { error: errorAnimal } = await supabase
+    .from('animales')
+    .update({
+      estado: animal.estado,
+      ultimo_parto: animal.ultimoParto ?? null,
+      ultimo_servicio: animal.ultimoServicio ?? null,
+    })
+    .eq('id', animal.id)
+    .eq('finca_id', fincaId)
+
+  if (errorAnimal) {
+    return 'No se pudo actualizar el estado de la vaca.'
+  }
+
+  const { error: errorBorrar } = await supabase
+    .from('alertas')
+    .delete()
+    .eq('finca_id', fincaId)
+    .eq('animal_id', animal.id)
+
+  if (errorBorrar) {
+    return 'No se pudieron actualizar las alertas de la vaca.'
+  }
+
+  if (alertasNuevas.length > 0) {
+    const { error: errorInsertar } = await supabase.from('alertas').insert(
+      alertasNuevas.map((a) => ({
+        id: a.id,
+        finca_id: fincaId,
+        animal_id: a.animalId,
+        tipo: a.tipo,
+        fecha: a.fecha,
+        estado: a.estado,
+      })),
+    )
+    if (errorInsertar) {
+      return 'No se pudieron crear las alertas recalculadas.'
+    }
+  }
+
+  return null
 }
 
 export function HatoProvider({ children }: { children: ReactNode }) {
@@ -254,7 +337,11 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         setAuthLista(true)
         return
       }
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+      if (
+        event === 'SIGNED_IN' ||
+        event === 'TOKEN_REFRESHED' ||
+        event === 'USER_UPDATED'
+      ) {
         void cargarPerfil(supabase, session.user.id).then((perfil) => {
           if (cancelado) return
           setUsuario(perfil)
@@ -286,7 +373,9 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       const [resAnimales, resEventos, resAlertas] = await Promise.all([
         supabase
           .from('animales')
-          .select('id, numero, nombre, raza, edad, estado, ultimo_parto, ultimo_servicio')
+          .select(
+            'id, numero, nombre, raza, edad, estado, ultimo_parto, ultimo_servicio, activa, motivo_baja, fecha_baja',
+          )
           .eq('finca_id', fincaId),
         supabase
           .from('eventos')
@@ -380,9 +469,10 @@ export function HatoProvider({ children }: { children: ReactNode }) {
           error: 'Tu finca está suspendida. Contacta al administrador.',
         }
       }
+      const activas = datos.animales.filter((a) => a.activa)
       if (
         usuario.limiteAnimales !== null &&
-        datos.animales.length >= usuario.limiteAnimales
+        activas.length >= usuario.limiteAnimales
       ) {
         return {
           ok: false,
@@ -390,8 +480,8 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         }
       }
       const limpio = numero.trim()
-      if (datos.animales.some((a) => a.numero === limpio)) {
-        return { ok: false, error: 'Ya existe una vaca con ese número' }
+      if (activas.some((a) => a.numero === limpio)) {
+        return { ok: false, error: 'Ya existe una vaca activa con ese número' }
       }
 
       let animal: Animal = {
@@ -401,6 +491,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         raza: raza.trim(),
         edad,
         estado: 'Vacía',
+        activa: true,
       }
       let alertasAnimal: Alerta[] = []
       const nuevosEventos: Evento[] = []
@@ -431,25 +522,11 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         estado: animal.estado,
         ultimo_parto: animal.ultimoParto ?? null,
         ultimo_servicio: animal.ultimoServicio ?? null,
+        activa: true,
       })
 
       if (errorAnimal) {
-        if (errorAnimal.code === '23505') {
-          return { ok: false, error: 'Ya existe una vaca con ese número' }
-        }
-        if (errorAnimal.message.includes('FINCA_INACTIVA')) {
-          return {
-            ok: false,
-            error: 'Tu finca está suspendida. Contacta al administrador.',
-          }
-        }
-        if (errorAnimal.message.includes('LIMITE_ANIMALES_ALCANZADO')) {
-          return {
-            ok: false,
-            error: 'Alcanzaste el límite de animales permitido por tu plan.',
-          }
-        }
-        return { ok: false, error: 'No se pudo guardar la vaca. Intente de nuevo.' }
+        return { ok: false, error: traducirErrorAnimal(errorAnimal) }
       }
 
       if (nuevosEventos.length > 0) {
@@ -498,6 +575,138 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     [datos.animales, usuario, hoy],
   )
 
+  const editarVaca = useCallback<HatoContext['editarVaca']>(
+    async (id, { numero, nombre, raza, edad }) => {
+      const fincaId = usuario?.fincaId
+      if (!fincaId || !usuario) {
+        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      if (!usuario.fincaActiva) {
+        return {
+          ok: false,
+          error: 'Tu finca está suspendida. Contacta al administrador.',
+        }
+      }
+      const limpio = numero.trim()
+      const nombreLimpio = nombre.trim()
+      const razaLimpia = raza.trim()
+
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('animales')
+        .update({
+          numero: limpio,
+          nombre: nombreLimpio,
+          raza: razaLimpia,
+          edad,
+        })
+        .eq('id', id)
+        .eq('finca_id', fincaId)
+
+      if (error) {
+        return { ok: false, error: traducirErrorAnimal(error) }
+      }
+
+      setDatos((prev) => ({
+        ...prev,
+        animales: prev.animales.map((a) =>
+          a.id === id
+            ? { ...a, numero: limpio, nombre: nombreLimpio, raza: razaLimpia, edad }
+            : a,
+        ),
+      }))
+      return { ok: true }
+    },
+    [usuario],
+  )
+
+  const darDeBajaVaca = useCallback<HatoContext['darDeBajaVaca']>(
+    async (id, { motivo, fecha }) => {
+      const fincaId = usuario?.fincaId
+      if (!fincaId || !usuario || usuario.rol !== 'propietario') {
+        return { ok: false, error: 'Solo el propietario puede dar de baja vacas.' }
+      }
+
+      const supabase = createClient()
+      const { error: errorAnimal } = await supabase
+        .from('animales')
+        .update({
+          activa: false,
+          motivo_baja: motivo,
+          fecha_baja: fecha,
+        })
+        .eq('id', id)
+        .eq('finca_id', fincaId)
+
+      if (errorAnimal) {
+        return { ok: false, error: 'No se pudo dar de baja la vaca.' }
+      }
+
+      const { error: errorAlertas } = await supabase
+        .from('alertas')
+        .delete()
+        .eq('finca_id', fincaId)
+        .eq('animal_id', id)
+        .eq('estado', 'Pendiente')
+
+      if (errorAlertas) {
+        return {
+          ok: false,
+          error: 'La vaca se dio de baja, pero no se pudieron limpiar sus avisos.',
+        }
+      }
+
+      setDatos((prev) => ({
+        ...prev,
+        animales: prev.animales.map((a) =>
+          a.id === id
+            ? { ...a, activa: false, motivoBaja: motivo, fechaBaja: fecha }
+            : a,
+        ),
+        alertas: prev.alertas.filter(
+          (a) => !(a.animalId === id && a.estado === 'Pendiente'),
+        ),
+      }))
+      return { ok: true }
+    },
+    [usuario],
+  )
+
+  const reactivarVaca = useCallback<HatoContext['reactivarVaca']>(
+    async (id) => {
+      const fincaId = usuario?.fincaId
+      if (!fincaId || !usuario || usuario.rol !== 'propietario') {
+        return { ok: false, error: 'Solo el propietario puede reactivar vacas.' }
+      }
+
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('animales')
+        .update({
+          activa: true,
+          motivo_baja: null,
+          fecha_baja: null,
+        })
+        .eq('id', id)
+        .eq('finca_id', fincaId)
+
+      if (error) {
+        return { ok: false, error: traducirErrorAnimal(error) }
+      }
+
+      setDatos((prev) => ({
+        ...prev,
+        animales: prev.animales.map((a) =>
+          a.id === id
+            ? { ...a, activa: true, motivoBaja: undefined, fechaBaja: undefined }
+            : a,
+        ),
+      }))
+      return { ok: true }
+    },
+    [usuario],
+  )
+
   const registrarEvento = useCallback<HatoContext['registrarEvento']>(
     async ({ animalId, tipo, fecha, detalle }) => {
       const fincaId = usuario?.fincaId
@@ -507,6 +716,12 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       const animal = datos.animales.find((a) => a.id === animalId)
       if (!animal) {
         return { ok: false, error: 'No se encontró esta vaca.' }
+      }
+      if (!animal.activa) {
+        return {
+          ok: false,
+          error: 'No se pueden registrar eventos en una vaca dada de baja.',
+        }
       }
 
       const evento: Evento = {
@@ -599,6 +814,117 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     [datos.animales, datos.alertas, usuario, hoy],
   )
 
+  const editarEvento = useCallback<HatoContext['editarEvento']>(
+    async (eventoId, { fecha, detalle }) => {
+      const fincaId = usuario?.fincaId
+      if (!fincaId || !usuario) {
+        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      const eventoActual = datos.eventos.find((e) => e.id === eventoId)
+      if (!eventoActual) {
+        return { ok: false, error: 'No se encontró el evento.' }
+      }
+      const animal = datos.animales.find((a) => a.id === eventoActual.animalId)
+      if (!animal) {
+        return { ok: false, error: 'No se encontró la vaca asociada.' }
+      }
+
+      const detalleLimpio = detalle.trim()
+      const eventosActualizados = datos.eventos.map((e) =>
+        e.id === eventoId ? { ...e, fecha, detalle: detalleLimpio } : e,
+      )
+      const eventosAnimal = eventosActualizados.filter((e) => e.animalId === animal.id)
+      const alertasPrevias = datos.alertas.filter((a) => a.animalId === animal.id)
+      const recalculo = recalcularAnimal(animal, eventosAnimal, alertasPrevias)
+
+      const supabase = createClient()
+      const { error: errorEvento } = await supabase
+        .from('eventos')
+        .update({ fecha, detalle: detalleLimpio })
+        .eq('id', eventoId)
+        .eq('finca_id', fincaId)
+
+      if (errorEvento) {
+        return { ok: false, error: 'No se pudo actualizar el evento.' }
+      }
+
+      const errorSync = await sincronizarRecalculo(
+        supabase,
+        fincaId,
+        recalculo.animal,
+        recalculo.alertas,
+      )
+      if (errorSync) return { ok: false, error: errorSync }
+
+      setDatos((prev) => ({
+        animales: prev.animales.map((a) =>
+          a.id === animal.id ? recalculo.animal : a,
+        ),
+        eventos: eventosActualizados,
+        alertas: [
+          ...prev.alertas.filter((a) => a.animalId !== animal.id),
+          ...recalculo.alertas,
+        ],
+      }))
+      return { ok: true }
+    },
+    [datos.animales, datos.eventos, datos.alertas, usuario],
+  )
+
+  const eliminarEvento = useCallback<HatoContext['eliminarEvento']>(
+    async (eventoId) => {
+      const fincaId = usuario?.fincaId
+      if (!fincaId || !usuario) {
+        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      const eventoActual = datos.eventos.find((e) => e.id === eventoId)
+      if (!eventoActual) {
+        return { ok: false, error: 'No se encontró el evento.' }
+      }
+      const animal = datos.animales.find((a) => a.id === eventoActual.animalId)
+      if (!animal) {
+        return { ok: false, error: 'No se encontró la vaca asociada.' }
+      }
+
+      const eventosRestantes = datos.eventos.filter((e) => e.id !== eventoId)
+      const eventosAnimal = eventosRestantes.filter((e) => e.animalId === animal.id)
+      const alertasPrevias = datos.alertas.filter((a) => a.animalId === animal.id)
+      const recalculo = recalcularAnimal(animal, eventosAnimal, alertasPrevias)
+
+      const supabase = createClient()
+      const { error: errorEliminar } = await supabase
+        .from('eventos')
+        .delete()
+        .eq('id', eventoId)
+        .eq('finca_id', fincaId)
+
+      if (errorEliminar) {
+        return { ok: false, error: 'No se pudo eliminar el evento.' }
+      }
+
+      const errorSync = await sincronizarRecalculo(
+        supabase,
+        fincaId,
+        recalculo.animal,
+        recalculo.alertas,
+      )
+      if (errorSync) return { ok: false, error: errorSync }
+
+      setDatos((prev) => ({
+        animales: prev.animales.map((a) =>
+          a.id === animal.id ? recalculo.animal : a,
+        ),
+        eventos: eventosRestantes,
+        alertas: [
+          ...prev.alertas.filter((a) => a.animalId !== animal.id),
+          ...recalculo.alertas,
+        ],
+      }))
+      return { ok: true }
+    },
+    [datos.animales, datos.eventos, datos.alertas, usuario],
+  )
+
   const marcarHecha = useCallback<HatoContext['marcarHecha']>(
     async (alertaId) => {
       const fincaId = usuario?.fincaId
@@ -657,7 +983,12 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       iniciarSesion,
       salir,
       agregarVaca,
+      editarVaca,
+      darDeBajaVaca,
+      reactivarVaca,
       registrarEvento,
+      editarEvento,
+      eliminarEvento,
       marcarHecha,
     }),
     [
@@ -670,7 +1001,12 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       iniciarSesion,
       salir,
       agregarVaca,
+      editarVaca,
+      darDeBajaVaca,
+      reactivarVaca,
       registrarEvento,
+      editarEvento,
+      eliminarEvento,
       marcarHecha,
     ],
   )

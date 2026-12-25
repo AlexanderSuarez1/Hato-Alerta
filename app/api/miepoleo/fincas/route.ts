@@ -51,7 +51,7 @@ export async function GET() {
         .select('id, nombre, propietario_id, plan, limite_animales, activa, created_at')
         .order('created_at', { ascending: false }),
       admin.from('perfiles').select('id, nombre, rol, finca_id, activo'),
-      admin.from('animales').select('finca_id'),
+      admin.from('animales').select('finca_id').eq('activa', true),
       mapearEmails(admin),
     ])
 

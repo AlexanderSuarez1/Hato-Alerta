@@ -69,8 +69,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">
-      <header className="sticky top-0 z-20 bg-primary px-4 pt-3 pb-3 text-primary-foreground">
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col print:max-w-none">
+      <header className="sticky top-0 z-20 bg-primary px-4 pt-3 pb-3 text-primary-foreground print:hidden">
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-heading text-2xl font-bold tracking-tight">
             HatoAlerta
@@ -92,11 +92,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <OnlineBadge />
       </header>
 
-      <main className="flex-1 px-4 pt-5 pb-28">{children}</main>
+      <main className="flex-1 px-4 pt-5 pb-28 print:p-0 print:pb-0">{children}</main>
 
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-20 border-t bg-card"
+        className="fixed inset-x-0 bottom-0 z-20 border-t bg-card print:hidden"
       >
         <ul className="mx-auto flex max-w-lg">
           {PESTANAS.map(({ href, texto, icono: Icono }) => {

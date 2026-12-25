@@ -4,10 +4,10 @@
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Supabase · pnpm
 
 ## Etapas
-- [x] **Etapa 0:** Inicialización limpia del repositorio, reglas, limpieza de base y build estricto.
-- [x] **Etapa 1:** Supabase Auth, tablas `fincas` y `perfiles`, login real y `middleware.ts`.
-- [x] **Etapa 2:** Tablas `animales`, `eventos`, `alertas`, `auditoria`, políticas RLS y migración del store a Supabase.
-- [ ] **Etapa 3 (ACTIVA):** Panel oculto de `super_admin` y control de límites de animales por plan.
-- [ ] **Etapa 4:** Flujo de aprobación de altas/eventos del mayordomo y baja lógica ("Sacar del hato") exclusiva del propietario.
-- [ ] **Etapa 5:** Módulo de contabilidad básica de finca (solo propietario).
-- [ ] **Etapa 6:** PWA instalable (`manifest.json`, Service Worker) y sincronización offline-first con IndexedDB.
+- [x] **Etapa 1:** Autenticación, perfiles y protección de rutas.
+- [x] **Etapa 2:** Núcleo del hato en Supabase con RLS multi-finca.
+- [x] **Etapa 3:** Roles diferenciados, límites por plan y panel oculto `/miepoleo`.
+- [ ] **Etapa 4 (ACTIVA):** Pulido operativo del hato (editar/baja de vacas, corregir/eliminar eventos, exportar reportes y ajustes UX).
+- [ ] **Etapa 5:** PWA y modo Offline-First (IndexedDB y cola de sincronización).
+- [ ] **Etapa 6:** Alertas activas (notificaciones / resúmenes).
+- [ ] **Etapa 7:** Producción y lanzamiento.

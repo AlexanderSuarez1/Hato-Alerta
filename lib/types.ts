@@ -61,6 +61,10 @@ export const RAZAS = [
   'Cruce',
 ] as const
 
+export type MotivoBaja = 'Vendida' | 'Muerta' | 'Descarte'
+
+export const MOTIVOS_BAJA: MotivoBaja[] = ['Vendida', 'Muerta', 'Descarte']
+
 export interface Animal {
   id: string
   numero: string
@@ -70,6 +74,9 @@ export interface Animal {
   estado: EstadoAnimal
   ultimoParto?: Fecha
   ultimoServicio?: Fecha
+  activa: boolean
+  motivoBaja?: MotivoBaja
+  fechaBaja?: Fecha
 }
 
 export interface Evento {

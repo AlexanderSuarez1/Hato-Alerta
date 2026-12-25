@@ -21,8 +21,9 @@ export function HoyView() {
     if (!resultado.ok) toast.error(resultado.error)
   }
 
-  const enPeligro = animales.filter((a) => enRiesgo(a, hoy))
-  const idsVigentes = new Set(animales.map((a) => a.id))
+  const activas = animales.filter((a) => a.activa)
+  const enPeligro = activas.filter((a) => enRiesgo(a, hoy))
+  const idsVigentes = new Set(activas.map((a) => a.id))
   const vistas = new Set<string>()
   const pendientes = ordenarAlertas(
     alertas.filter((a) => a.estado === 'Pendiente' && idsVigentes.has(a.animalId)),
@@ -32,7 +33,7 @@ export function HoyView() {
     return true
   })
   const animalDe = (id: string) =>
-    animales.find((a) => a.id === id) ?? { numero: '?', nombre: '' }
+    activas.find((a) => a.id === id) ?? { numero: '?', nombre: '' }
 
   return (
     <div className="flex flex-col gap-8">

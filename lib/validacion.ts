@@ -32,13 +32,18 @@ export interface ErroresVaca {
 export function validarVaca(
   v: { numero: string; nombre: string; raza: string; edad: string },
   animales: Animal[],
+  excludeId?: string,
 ): ErroresVaca {
   const errores: ErroresVaca = {}
 
   const numero = v.numero.trim()
   if (!numero) errores.numero = 'Escriba el número de la vaca'
-  else if (animales.some((a) => a.numero.trim() === numero)) {
-    errores.numero = 'Ya existe una vaca con ese número'
+  else if (
+    animales.some(
+      (a) => a.activa && a.id !== excludeId && a.numero.trim() === numero,
+    )
+  ) {
+    errores.numero = 'Ya existe una vaca activa con ese número'
   }
 
   const nombre = v.nombre.trim()

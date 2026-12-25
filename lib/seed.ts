@@ -80,6 +80,7 @@ export function crearDatosEjemplo(hoy: Fecha): {
       raza: v.raza,
       edad: v.edad,
       estado: 'Vacía',
+      activa: true,
     }
     v.historia.forEach(([tipo, dias, detalle], j) => {
       const evento: Evento = {
