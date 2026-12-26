@@ -146,6 +146,11 @@ export function VacaForm({ onTerminar }: { onTerminar: () => void }) {
       toast.error(resultado.error)
       return
     }
+    if (resultado.pendienteAprobacion) {
+      toast.success('Enviado al propietario para confirmación')
+      onTerminar()
+      return
+    }
     const aviso = textoPrenez ?? resultado.resumen
     toast.success(`Vaca ${numero.trim()} · ${nombre.trim()} agregada`, {
       description: aviso ? `Aviso creado — ${aviso}` : undefined,

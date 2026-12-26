@@ -30,25 +30,30 @@ import { createClient } from './supabase/client'
 import type {
   Alerta,
   Animal,
+  EstadoSolicitud,
   Evento,
   Fecha,
   MotivoBaja,
   PerfilUsuario,
   RegistroInicial,
   Rol,
+  SolicitudCambio,
   TipoEvento,
+  TipoSolicitudCambio,
 } from './types'
 
 interface DatosHato {
   animales: Animal[]
   eventos: Evento[]
   alertas: Alerta[]
+  solicitudes: SolicitudCambio[]
 }
 
 const DATOS_VACIOS: DatosHato = {
   animales: [],
   eventos: [],
   alertas: [],
+  solicitudes: [],
 }
 
 interface AnimalRow {
@@ -81,11 +86,29 @@ interface AlertaRow {
   estado: Alerta['estado']
 }
 
+interface SolicitudRow {
+  id: string
+  finca_id: string
+  solicitado_por: string
+  solicitante_nombre: string
+  tipo: TipoSolicitudCambio
+  animal_id: string | null
+  resumen: string
+  payload: Record<string, unknown>
+  estado: EstadoSolicitud
+  nota_propietario: string | null
+  resuelto_por: string | null
+  resuelto_en: string | null
+  created_at: string
+}
+
 type ResultadoOperacion =
-  | { ok: true; resumen: string }
+  | { ok: true; resumen: string; pendienteAprobacion?: boolean }
   | { ok: false; error: string }
 
-type ResultadoSimple = { ok: true } | { ok: false; error: string }
+type ResultadoSimple =
+  | { ok: true; pendienteAprobacion?: boolean }
+  | { ok: false; error: string }
 
 interface HatoContext extends DatosHato {
   usuario: PerfilUsuario | null
@@ -128,6 +151,9 @@ interface HatoContext extends DatosHato {
   ) => Promise<ResultadoSimple>
   eliminarEvento: (eventoId: string) => Promise<ResultadoSimple>
   marcarHecha: (alertaId: string) => Promise<ResultadoSimple>
+  aprobarSolicitud: (solicitudId: string) => Promise<ResultadoSimple>
+  rechazarSolicitud: (solicitudId: string, nota?: string) => Promise<ResultadoSimple>
+  cancelarSolicitud: (solicitudId: string) => Promise<ResultadoSimple>
 }
 
 const Contexto = createContext<HatoContext | null>(null)
@@ -166,6 +192,24 @@ function mapAlerta(r: AlertaRow): Alerta {
     tipo: r.tipo,
     fecha: r.fecha,
     estado: r.estado,
+  }
+}
+
+function mapSolicitud(r: SolicitudRow): SolicitudCambio {
+  return {
+    id: r.id,
+    fincaId: r.finca_id,
+    solicitadoPor: r.solicitado_por,
+    solicitanteNombre: r.solicitante_nombre,
+    tipo: r.tipo,
+    animalId: r.animal_id ?? undefined,
+    resumen: r.resumen,
+    payload: r.payload,
+    estado: r.estado,
+    notaPropietario: r.nota_propietario ?? undefined,
+    resueltoPor: r.resuelto_por ?? undefined,
+    resueltoEn: r.resuelto_en ?? undefined,
+    createdAt: r.created_at,
   }
 }
 
@@ -222,6 +266,10 @@ function tieneConfigSupabase() {
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   )
+}
+
+function hace15DiasISO(): string {
+  return new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString()
 }
 
 async function cargarPerfil(
@@ -315,6 +363,22 @@ async function ejecutarOperacionEnSupabase(
   const { fincaId } = op
 
   switch (op.tipo) {
+    case 'CREAR_SOLICITUD': {
+      const s = op.payload.solicitud
+      const { error } = await supabase.from('solicitudes_cambio').insert({
+        id: s.id,
+        finca_id: s.fincaId,
+        solicitado_por: s.solicitadoPor,
+        solicitante_nombre: s.solicitanteNombre,
+        tipo: s.tipo,
+        animal_id: s.animalId ?? null,
+        resumen: s.resumen,
+        payload: s.payload,
+        estado: 'pendiente',
+        created_at: s.createdAt,
+      })
+      return error
+    }
     case 'AGREGAR_VACA': {
       const { animal, eventos, alertas, creadoPor } = op.payload
       const { error: errorAnimal } = await supabase.from('animales').insert({
@@ -538,6 +602,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         animales: siguiente.animales,
         eventos: siguiente.eventos,
         alertas: siguiente.alertas,
+        solicitudes: siguiente.solicitudes,
         actualizadoEn: new Date().toISOString(),
       })
     },
@@ -581,24 +646,39 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       if (!fincaId || !perfil.fincaActiva || !tieneConfigSupabase()) return false
       const supabase = createClient()
       try {
-        const [resAnimales, resEventos, resAlertas] = await Promise.all([
-          supabase
-            .from('animales')
-            .select(
-              'id, numero, nombre, raza, edad, estado, ultimo_parto, ultimo_servicio, activa, motivo_baja, fecha_baja',
-            )
-            .eq('finca_id', fincaId),
-          supabase
-            .from('eventos')
-            .select('id, animal_id, tipo, fecha, detalle')
-            .eq('finca_id', fincaId),
-          supabase
-            .from('alertas')
-            .select('id, animal_id, tipo, fecha, estado')
-            .eq('finca_id', fincaId),
-        ])
+        const limiteFecha = hace15DiasISO()
+        const [resAnimales, resEventos, resAlertas, resSolicitudes] =
+          await Promise.all([
+            supabase
+              .from('animales')
+              .select(
+                'id, numero, nombre, raza, edad, estado, ultimo_parto, ultimo_servicio, activa, motivo_baja, fecha_baja',
+              )
+              .eq('finca_id', fincaId),
+            supabase
+              .from('eventos')
+              .select('id, animal_id, tipo, fecha, detalle')
+              .eq('finca_id', fincaId),
+            supabase
+              .from('alertas')
+              .select('id, animal_id, tipo, fecha, estado')
+              .eq('finca_id', fincaId),
+            supabase
+              .from('solicitudes_cambio')
+              .select(
+                'id, finca_id, solicitado_por, solicitante_nombre, tipo, animal_id, resumen, payload, estado, nota_propietario, resuelto_por, resuelto_en, created_at',
+              )
+              .eq('finca_id', fincaId)
+              .or(`estado.eq.pendiente,created_at.gte.${limiteFecha}`)
+              .order('created_at', { ascending: false }),
+          ])
 
-        if (resAnimales.error || resEventos.error || resAlertas.error) {
+        if (
+          resAnimales.error ||
+          resEventos.error ||
+          resAlertas.error ||
+          resSolicitudes.error
+        ) {
           return false
         }
 
@@ -606,6 +686,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
           animales: (resAnimales.data as AnimalRow[]).map(mapAnimal),
           eventos: (resEventos.data as EventoRow[]).map(mapEvento),
           alertas: (resAlertas.data as AlertaRow[]).map(mapAlerta),
+          solicitudes: (resSolicitudes.data as SolicitudRow[]).map(mapSolicitud),
         }
         aplicarYCachear(perfil, siguiente)
         return true
@@ -651,6 +732,13 @@ export function HatoProvider({ children }: { children: ReactNode }) {
           if (!errorOp) {
             await eliminarOperacionCola(op.id)
             aplicadas += 1
+            if (op.tipo === 'CREAR_SOLICITUD') {
+              void fetch('/api/push/solicitud', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ resumen: op.payload.solicitud.resumen }),
+              }).catch(() => {})
+            }
             continue
           }
 
@@ -694,6 +782,87 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     await sincronizarPendientes(undefined, true)
   }, [sincronizarPendientes])
 
+  const crearSolicitudMayordomo = useCallback(
+    async (entrada: {
+      tipo: TipoSolicitudCambio
+      animalId?: string
+      resumen: string
+      payload: Record<string, unknown>
+    }): Promise<ResultadoOperacion> => {
+      const perfil = usuarioRef.current
+      const fincaId = perfil?.fincaId
+      if (!perfil || !fincaId) {
+        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      if (!perfil.fincaActiva) {
+        return {
+          ok: false,
+          error: 'Tu finca está suspendida. Contacta al administrador.',
+        }
+      }
+
+      const solicitud: SolicitudCambio = {
+        id: crypto.randomUUID(),
+        fincaId,
+        solicitadoPor: perfil.id,
+        solicitanteNombre: perfil.nombre,
+        tipo: entrada.tipo,
+        animalId: entrada.animalId,
+        resumen: entrada.resumen,
+        payload: entrada.payload,
+        estado: 'pendiente',
+        createdAt: new Date().toISOString(),
+      }
+
+      const actuales = datosRef.current
+      const siguiente: DatosHato = {
+        ...actuales,
+        solicitudes: [solicitud, ...actuales.solicitudes],
+      }
+
+      if (!navigator.onLine) {
+        aplicarYCachear(perfil, siguiente)
+        await guardarEnCola(fincaId, 'CREAR_SOLICITUD', { solicitud })
+        return { ok: true, resumen: '', pendienteAprobacion: true }
+      }
+
+      try {
+        const supabase = createClient()
+        const error = await ejecutarOperacionEnSupabase(supabase, {
+          id: 'online',
+          fincaId,
+          tipo: 'CREAR_SOLICITUD',
+          payload: { solicitud },
+          creadoEn: solicitud.createdAt,
+        })
+        if (error) {
+          if (esErrorDeRed(error)) {
+            aplicarYCachear(perfil, siguiente)
+            await guardarEnCola(fincaId, 'CREAR_SOLICITUD', { solicitud })
+            return { ok: true, resumen: '', pendienteAprobacion: true }
+          }
+          return { ok: false, error: 'No se pudo enviar la solicitud.' }
+        }
+      } catch (err) {
+        if (esErrorDeRed(err)) {
+          aplicarYCachear(perfil, siguiente)
+          await guardarEnCola(fincaId, 'CREAR_SOLICITUD', { solicitud })
+          return { ok: true, resumen: '', pendienteAprobacion: true }
+        }
+        return { ok: false, error: 'No se pudo enviar la solicitud.' }
+      }
+
+      aplicarYCachear(perfil, siguiente)
+      void fetch('/api/push/solicitud', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resumen: solicitud.resumen }),
+      }).catch(() => {})
+      return { ok: true, resumen: '', pendienteAprobacion: true }
+    },
+    [aplicarYCachear, guardarEnCola],
+  )
+
   useEffect(() => {
     setHoy(hoyISO())
     setEnLinea(navigator.onLine)
@@ -722,17 +891,15 @@ export function HatoProvider({ children }: { children: ReactNode }) {
     async function restaurarDesdeCacheLocal(): Promise<boolean> {
       const cache = await leerUltimaCacheFinca()
       if (cancelado || !cache) return false
-      setUsuario(cache.perfil)
-      setDatos({
+      const restaurados: DatosHato = {
         animales: cache.animales,
         eventos: cache.eventos,
         alertas: cache.alertas,
-      })
-      datosRef.current = {
-        animales: cache.animales,
-        eventos: cache.eventos,
-        alertas: cache.alertas,
+        solicitudes: cache.solicitudes ?? [],
       }
+      setUsuario(cache.perfil)
+      setDatos(restaurados)
+      datosRef.current = restaurados
       setPendientes(await contarColaFinca(cache.fincaId))
       setHatoCargado(true)
       return true
@@ -864,16 +1031,14 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       setPendientes(totalCola)
 
       if (cache) {
-        setDatos({
+        const restaurados: DatosHato = {
           animales: cache.animales,
           eventos: cache.eventos,
           alertas: cache.alertas,
-        })
-        datosRef.current = {
-          animales: cache.animales,
-          eventos: cache.eventos,
-          alertas: cache.alertas,
+          solicitudes: cache.solicitudes ?? [],
         }
+        setDatos(restaurados)
+        datosRef.current = restaurados
         setHatoCargado(true)
       }
 
@@ -1014,6 +1179,20 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Ya existe una vaca activa con ese número' }
       }
 
+      if (perfil.rol === 'mayordomo') {
+        return crearSolicitudMayordomo({
+          tipo: 'AGREGAR_VACA',
+          resumen: `Agregar vaca #${limpio} · ${nombre.trim()}`,
+          payload: {
+            numero: limpio,
+            nombre: nombre.trim(),
+            raza: raza.trim(),
+            edad,
+            registro,
+          },
+        })
+      }
+
       const construir = (sincronizado: boolean) => {
         let animal: Animal = {
           id: crypto.randomUUID(),
@@ -1047,6 +1226,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       if (!navigator.onLine) {
         const { animal, nuevosEventos, alertasAnimal } = construir(false)
         const siguiente: DatosHato = {
+          ...actuales,
           animales: [...actuales.animales, animal],
           eventos: [...actuales.eventos, ...nuevosEventos],
           alertas: [...actuales.alertas, ...alertasAnimal],
@@ -1085,6 +1265,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
               sincronizado: false,
             }))
             aplicarYCachear(perfil, {
+              ...actuales,
               animales: [...actuales.animales, animal],
               eventos: [...actuales.eventos, ...eventosPendientes],
               alertas: [...actuales.alertas, ...alertasAnimal],
@@ -1107,6 +1288,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
             sincronizado: false,
           }))
           aplicarYCachear(perfil, {
+            ...actuales,
             animales: [...actuales.animales, animal],
             eventos: [...actuales.eventos, ...eventosPendientes],
             alertas: [...actuales.alertas, ...alertasAnimal],
@@ -1124,13 +1306,14 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       }
 
       aplicarYCachear(perfil, {
+        ...actuales,
         animales: [...actuales.animales, animal],
         eventos: [...actuales.eventos, ...nuevosEventos],
         alertas: [...actuales.alertas, ...alertasAnimal],
       })
       return { ok: true, resumen: textoAvisos(alertasAnimal, hoy) }
     },
-    [hoy, aplicarYCachear, guardarEnCola],
+    [hoy, aplicarYCachear, guardarEnCola, crearSolicitudMayordomo],
   )
 
   const editarVaca = useCallback<HatoContext['editarVaca']>(
@@ -1150,6 +1333,18 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       const nombreLimpio = nombre.trim()
       const razaLimpia = raza.trim()
       const actuales = datosRef.current
+
+      if (perfil.rol === 'mayordomo') {
+        const actual = actuales.animales.find((a) => a.id === id)
+        const etiqueta = actual ? `#${actual.numero}` : `#${limpio}`
+        return crearSolicitudMayordomo({
+          tipo: 'EDITAR_VACA',
+          animalId: id,
+          resumen: `Editar vaca ${etiqueta} · ${nombreLimpio}`,
+          payload: { id, numero: limpio, nombre: nombreLimpio, raza: razaLimpia, edad },
+        })
+      }
+
       const siguiente: DatosHato = {
         ...actuales,
         animales: actuales.animales.map((a) =>
@@ -1197,7 +1392,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       aplicarYCachear(perfil, siguiente)
       return { ok: true }
     },
-    [aplicarYCachear, guardarEnCola],
+    [aplicarYCachear, guardarEnCola, crearSolicitudMayordomo],
   )
 
   const darDeBajaVaca = useCallback<HatoContext['darDeBajaVaca']>(
@@ -1338,6 +1533,15 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      if (perfil.rol === 'mayordomo') {
+        return crearSolicitudMayordomo({
+          tipo: 'REGISTRAR_EVENTO',
+          animalId,
+          resumen: `Registrar ${tipo} en vaca #${animal.numero} · ${animal.nombre}`,
+          payload: { animalId, tipo, fecha, detalle },
+        })
+      }
+
       const eventoBase: Evento = {
         id: crypto.randomUUID(),
         animalId,
@@ -1348,6 +1552,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       }
       const r = aplicarEvento(animal, eventoBase, actuales.alertas)
       const siguienteLocal: DatosHato = {
+        ...actuales,
         animales: actuales.animales.map((a) => (a.id === animalId ? r.animal : a)),
         eventos: [...actuales.eventos, eventoBase],
         alertas: r.alertas,
@@ -1415,7 +1620,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       })
       return { ok: true, resumen: textoAvisos(r.nuevas, hoy) }
     },
-    [hoy, aplicarYCachear, guardarEnCola],
+    [hoy, aplicarYCachear, guardarEnCola, crearSolicitudMayordomo],
   )
 
   const editarEvento = useCallback<HatoContext['editarEvento']>(
@@ -1436,6 +1641,16 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       }
 
       const detalleLimpio = detalle.trim()
+
+      if (perfil.rol === 'mayordomo') {
+        return crearSolicitudMayordomo({
+          tipo: 'EDITAR_EVENTO',
+          animalId: animal.id,
+          resumen: `Corregir ${eventoActual.tipo} en vaca #${animal.numero} · ${animal.nombre}`,
+          payload: { eventoId, fecha, detalle: detalleLimpio },
+        })
+      }
+
       const eventosActualizados = actuales.eventos.map((e) =>
         e.id === eventoId
           ? { ...e, fecha, detalle: detalleLimpio, sincronizado: navigator.onLine }
@@ -1453,6 +1668,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         alertasRecalculadas: recalculo.alertas,
       }
       const siguienteLocal: DatosHato = {
+        ...actuales,
         animales: actuales.animales.map((a) =>
           a.id === animal.id ? recalculo.animal : a,
         ),
@@ -1503,15 +1719,15 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       })
       return { ok: true }
     },
-    [aplicarYCachear, guardarEnCola],
+    [aplicarYCachear, guardarEnCola, crearSolicitudMayordomo],
   )
 
   const eliminarEvento = useCallback<HatoContext['eliminarEvento']>(
     async (eventoId) => {
       const perfil = usuarioRef.current
       const fincaId = perfil?.fincaId
-      if (!fincaId || !perfil) {
-        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      if (!fincaId || !perfil || perfil.rol !== 'propietario') {
+        return { ok: false, error: 'Solo el propietario puede eliminar eventos.' }
       }
       const actuales = datosRef.current
       const eventoActual = actuales.eventos.find((e) => e.id === eventoId)
@@ -1534,6 +1750,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         alertasRecalculadas: recalculo.alertas,
       }
       const siguienteLocal: DatosHato = {
+        ...actuales,
         animales: actuales.animales.map((a) =>
           a.id === animal.id ? recalculo.animal : a,
         ),
@@ -1598,6 +1815,17 @@ export function HatoProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'No se encontró la tarea.' }
       }
 
+      if (perfil.rol === 'mayordomo') {
+        const animal = actuales.animales.find((a) => a.id === alerta.animalId)
+        const etiqueta = animal ? `#${animal.numero} · ${animal.nombre}` : ''
+        return crearSolicitudMayordomo({
+          tipo: 'MARCAR_HECHA',
+          animalId: alerta.animalId,
+          resumen: `Marcar hecha: ${alerta.tipo}${etiqueta ? ` en vaca ${etiqueta}` : ''}`,
+          payload: { alertaId },
+        })
+      }
+
       // Hacer el secado deja a la vaca Seca y deja visible el parto probable
       if (alerta.tipo === 'Secado') {
         const resultado = await registrarEvento({
@@ -1654,7 +1882,201 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       aplicarYCachear(perfil, siguienteLocal)
       return { ok: true }
     },
-    [hoy, registrarEvento, aplicarYCachear, guardarEnCola],
+    [hoy, registrarEvento, aplicarYCachear, guardarEnCola, crearSolicitudMayordomo],
+  )
+
+  const aprobarSolicitud = useCallback<HatoContext['aprobarSolicitud']>(
+    async (solicitudId) => {
+      const perfil = usuarioRef.current
+      const fincaId = perfil?.fincaId
+      if (!perfil || !fincaId || perfil.rol !== 'propietario') {
+        return { ok: false, error: 'Solo el propietario puede aprobar solicitudes.' }
+      }
+      const solicitud = datosRef.current.solicitudes.find(
+        (s) => s.id === solicitudId && s.estado === 'pendiente',
+      )
+      if (!solicitud) {
+        return { ok: false, error: 'La solicitud ya no está pendiente.' }
+      }
+
+      const p = solicitud.payload
+      let res: ResultadoSimple | ResultadoOperacion
+
+      switch (solicitud.tipo) {
+        case 'AGREGAR_VACA':
+          res = await agregarVaca({
+            numero: String(p.numero ?? ''),
+            nombre: String(p.nombre ?? ''),
+            raza: String(p.raza ?? ''),
+            edad: Number(p.edad ?? 0),
+            registro: p.registro as RegistroInicial,
+          })
+          break
+        case 'EDITAR_VACA':
+          res = await editarVaca(String(p.id ?? ''), {
+            numero: String(p.numero ?? ''),
+            nombre: String(p.nombre ?? ''),
+            raza: String(p.raza ?? ''),
+            edad: Number(p.edad ?? 0),
+          })
+          break
+        case 'REGISTRAR_EVENTO':
+          res = await registrarEvento({
+            animalId: String(p.animalId ?? ''),
+            tipo: p.tipo as TipoEvento,
+            fecha: String(p.fecha ?? ''),
+            detalle: String(p.detalle ?? ''),
+          })
+          break
+        case 'EDITAR_EVENTO':
+          res = await editarEvento(String(p.eventoId ?? ''), {
+            fecha: String(p.fecha ?? ''),
+            detalle: String(p.detalle ?? ''),
+          })
+          break
+        case 'MARCAR_HECHA':
+          res = await marcarHecha(String(p.alertaId ?? ''))
+          break
+      }
+
+      if (!res.ok) return res
+
+      const resueltoEn = new Date().toISOString()
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('solicitudes_cambio')
+        .update({
+          estado: 'aprobada',
+          resuelto_por: perfil.id,
+          resuelto_en: resueltoEn,
+        })
+        .eq('id', solicitudId)
+        .eq('finca_id', fincaId)
+
+      if (error) {
+        return {
+          ok: false,
+          error: 'El cambio se aplicó, pero no se pudo actualizar la solicitud.',
+        }
+      }
+
+      const actuales = datosRef.current
+      aplicarYCachear(perfil, {
+        ...actuales,
+        solicitudes: actuales.solicitudes.map((s) =>
+          s.id === solicitudId
+            ? {
+                ...s,
+                estado: 'aprobada',
+                resueltoPor: perfil.id,
+                resueltoEn,
+              }
+            : s,
+        ),
+      })
+      return { ok: true }
+    },
+    [
+      agregarVaca,
+      editarVaca,
+      registrarEvento,
+      editarEvento,
+      marcarHecha,
+      aplicarYCachear,
+    ],
+  )
+
+  const rechazarSolicitud = useCallback<HatoContext['rechazarSolicitud']>(
+    async (solicitudId, nota) => {
+      const perfil = usuarioRef.current
+      const fincaId = perfil?.fincaId
+      if (!perfil || !fincaId || perfil.rol !== 'propietario') {
+        return { ok: false, error: 'Solo el propietario puede rechazar solicitudes.' }
+      }
+      const notaLimpia = nota?.trim() || null
+      const resueltoEn = new Date().toISOString()
+
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('solicitudes_cambio')
+        .update({
+          estado: 'rechazada',
+          nota_propietario: notaLimpia,
+          resuelto_por: perfil.id,
+          resuelto_en: resueltoEn,
+        })
+        .eq('id', solicitudId)
+        .eq('finca_id', fincaId)
+
+      if (error) {
+        return { ok: false, error: 'No se pudo rechazar la solicitud.' }
+      }
+
+      const actuales = datosRef.current
+      aplicarYCachear(perfil, {
+        ...actuales,
+        solicitudes: actuales.solicitudes.map((s) =>
+          s.id === solicitudId
+            ? {
+                ...s,
+                estado: 'rechazada',
+                notaPropietario: notaLimpia ?? undefined,
+                resueltoPor: perfil.id,
+                resueltoEn,
+              }
+            : s,
+        ),
+      })
+      return { ok: true }
+    },
+    [aplicarYCachear],
+  )
+
+  const cancelarSolicitud = useCallback<HatoContext['cancelarSolicitud']>(
+    async (solicitudId) => {
+      const perfil = usuarioRef.current
+      const fincaId = perfil?.fincaId
+      if (!perfil || !fincaId) {
+        return { ok: false, error: 'Tu usuario no tiene una finca asignada.' }
+      }
+      const solicitud = datosRef.current.solicitudes.find((s) => s.id === solicitudId)
+      if (!solicitud || solicitud.estado !== 'pendiente') {
+        return { ok: false, error: 'No se encontró la solicitud pendiente.' }
+      }
+      if (perfil.rol === 'mayordomo' && solicitud.solicitadoPor !== perfil.id) {
+        return { ok: false, error: 'Solo puedes cancelar tus propias solicitudes.' }
+      }
+
+      const cola = await listarColaFinca(fincaId)
+      const opEnCola = cola.find(
+        (op) =>
+          op.tipo === 'CREAR_SOLICITUD' &&
+          op.payload.solicitud.id === solicitudId,
+      )
+
+      if (opEnCola) {
+        await eliminarOperacionCola(opEnCola.id)
+        setPendientes(await contarColaFinca(fincaId))
+      } else {
+        const supabase = createClient()
+        const { error } = await supabase
+          .from('solicitudes_cambio')
+          .delete()
+          .eq('id', solicitudId)
+          .eq('finca_id', fincaId)
+        if (error) {
+          return { ok: false, error: 'No se pudo cancelar la solicitud.' }
+        }
+      }
+
+      const actuales = datosRef.current
+      aplicarYCachear(perfil, {
+        ...actuales,
+        solicitudes: actuales.solicitudes.filter((s) => s.id !== solicitudId),
+      })
+      return { ok: true }
+    },
+    [aplicarYCachear],
   )
 
   const valor = useMemo<HatoContext>(
@@ -1662,6 +2084,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       animales: datos.animales,
       eventos: datos.eventos,
       alertas: datos.alertas,
+      solicitudes: datos.solicitudes,
       usuario,
       listo: authLista && (!usuario?.fincaId || hatoCargado),
       enLinea,
@@ -1679,6 +2102,9 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       editarEvento,
       eliminarEvento,
       marcarHecha,
+      aprobarSolicitud,
+      rechazarSolicitud,
+      cancelarSolicitud,
     }),
     [
       datos,
@@ -1700,6 +2126,9 @@ export function HatoProvider({ children }: { children: ReactNode }) {
       editarEvento,
       eliminarEvento,
       marcarHecha,
+      aprobarSolicitud,
+      rechazarSolicitud,
+      cancelarSolicitud,
     ],
   )
 

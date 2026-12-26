@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, Plus, Search } from 'lucide-react'
 import { EstadoBadge } from '@/components/estado-badge'
+import { SolicitudesMayordomo } from '@/components/solicitudes-panel'
 import { VacaForm } from '@/components/vaca-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -52,6 +53,8 @@ export function HatoView() {
           Vaca
         </Button>
       </div>
+
+      <SolicitudesMayordomo />
 
       {dadasDeBaja.length > 0 && (
         <div className="flex gap-2">

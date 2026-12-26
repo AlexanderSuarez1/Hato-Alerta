@@ -95,3 +95,28 @@ export interface Alerta {
   fecha: Fecha
   estado: EstadoAlerta
 }
+
+export type TipoSolicitudCambio =
+  | 'AGREGAR_VACA'
+  | 'EDITAR_VACA'
+  | 'REGISTRAR_EVENTO'
+  | 'EDITAR_EVENTO'
+  | 'MARCAR_HECHA'
+
+export type EstadoSolicitud = 'pendiente' | 'aprobada' | 'rechazada'
+
+export interface SolicitudCambio {
+  id: string
+  fincaId: string
+  solicitadoPor: string
+  solicitanteNombre: string
+  tipo: TipoSolicitudCambio
+  animalId?: string
+  resumen: string
+  payload: Record<string, unknown>
+  estado: EstadoSolicitud
+  notaPropietario?: string
+  resueltoPor?: string
+  resueltoEn?: string
+  createdAt: string
+}

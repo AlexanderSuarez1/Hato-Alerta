@@ -69,6 +69,11 @@ export function EventoForm({
       toast.error(resultado.error)
       return
     }
+    if (resultado.pendienteAprobacion) {
+      toast.success('Enviado al propietario para confirmación')
+      onTerminar()
+      return
+    }
     toast.success(`${tipo} registrado`, {
       description: resultado.resumen ? `Aviso creado — ${resultado.resumen}` : undefined,
     })

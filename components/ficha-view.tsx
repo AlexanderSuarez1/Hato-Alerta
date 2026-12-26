@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowLeft,
+  Clock,
   CloudOff,
   Pencil,
   RotateCcw,
@@ -71,7 +72,7 @@ function FormEditarVaca({
     nombre: string
     raza: string
     edad: number
-  }) => Promise<{ ok: true } | { ok: false; error: string }>
+  }) => Promise<{ ok: true; pendienteAprobacion?: boolean } | { ok: false; error: string }>
   onCancelar: () => void
 }) {
   const [numero, setNumero] = useState(animal.numero)
@@ -98,7 +99,11 @@ function FormEditarVaca({
       toast.error(resultado.error)
       return
     }
-    toast.success('Datos de la vaca actualizados')
+    toast.success(
+      resultado.pendienteAprobacion
+        ? 'Enviado al propietario para confirmación'
+        : 'Datos de la vaca actualizados',
+    )
     onCancelar()
   }
 
@@ -216,16 +221,20 @@ function ItemEvento({
   evento,
   hoy,
   permiteEditar,
+  permiteEliminar,
+  esMayordomo,
   onEditar,
   onEliminar,
 }: {
   evento: Evento
   hoy: string
   permiteEditar: boolean
+  permiteEliminar: boolean
+  esMayordomo: boolean
   onEditar: (
     eventoId: string,
     cambios: { fecha: string; detalle: string },
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; pendienteAprobacion?: boolean } | { ok: false; error: string }>
   onEliminar: (eventoId: string) => Promise<{ ok: true } | { ok: false; error: string }>
 }) {
   const [editando, setEditando] = useState(false)
@@ -260,7 +269,11 @@ function ItemEvento({
       toast.error(resultado.error)
       return
     }
-    toast.success('Evento actualizado y alertas recalculadas')
+    toast.success(
+      resultado.pendienteAprobacion
+        ? 'Enviado al propietario para confirmación'
+        : 'Evento actualizado y alertas recalculadas',
+    )
     setEditando(false)
   }
 
@@ -314,14 +327,16 @@ function ItemEvento({
               >
                 <Pencil className="size-4" aria-hidden />
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmando(true)}
-                aria-label={`Eliminar ${evento.tipo}`}
-                className="flex size-9 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10"
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
+              {permiteEliminar && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmando(true)}
+                  aria-label={`Eliminar ${evento.tipo}`}
+                  className="flex size-9 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -376,6 +391,11 @@ function ItemEvento({
               {error}
             </p>
           )}
+          {esMayordomo && (
+            <p className="text-xs font-semibold text-muted-foreground">
+              Esta corrección quedará pendiente de confirmación del propietario.
+            </p>
+          )}
           <div className="flex gap-2">
             <Button type="submit" disabled={procesando} className="h-10 font-bold">
               {procesando ? 'Guardando…' : 'Guardar'}
@@ -427,6 +447,7 @@ export function FichaView({ id }: { id: string }) {
     animales,
     eventos,
     alertas,
+    solicitudes,
     hoy,
     usuario,
     marcarHecha,
@@ -450,7 +471,13 @@ export function FichaView({ id }: { id: string }) {
     setMarcandoId(alertaId)
     const resultado = await marcarHecha(alertaId)
     setMarcandoId(null)
-    if (!resultado.ok) toast.error(resultado.error)
+    if (!resultado.ok) {
+      toast.error(resultado.error)
+      return
+    }
+    if (resultado.pendienteAprobacion) {
+      toast.success('Enviado al propietario para confirmación')
+    }
   }
 
   const animal = animales.find((a) => a.id === id)
@@ -470,6 +497,10 @@ export function FichaView({ id }: { id: string }) {
   }
 
   const esPropietario = usuario?.rol === 'propietario'
+  const esMayordomo = usuario?.rol === 'mayordomo'
+  const solicitudesVaca = solicitudes.filter(
+    (s) => s.animalId === id && s.estado === 'pendiente',
+  )
   const da = animal.activa ? diasAbiertos(animal, hoy) : null
   const riesgo = animal.activa && enRiesgo(animal, hoy)
   const pendientes = animal.activa
@@ -556,6 +587,20 @@ export function FichaView({ id }: { id: string }) {
             onGuardar={(v) => editarVaca(animal.id, v)}
             onCancelar={() => setEditandoVaca(false)}
           />
+        )}
+
+        {solicitudesVaca.length > 0 && (
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-warning bg-warning/20 px-4 py-3 text-sm">
+            <p className="flex items-center gap-2 font-bold text-warning-foreground">
+              <Clock className="size-4 animate-pulse" aria-hidden />
+              En espera de confirmación del propietario
+            </p>
+            <ul className="list-disc pl-5 text-xs font-medium text-foreground/85">
+              {solicitudesVaca.map((s) => (
+                <li key={s.id}>{s.resumen}</li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {!animal.activa ? (
@@ -789,6 +834,8 @@ export function FichaView({ id }: { id: string }) {
                 evento={e}
                 hoy={hoy}
                 permiteEditar={animal.activa}
+                permiteEliminar={esPropietario}
+                esMayordomo={esMayordomo}
                 onEditar={editarEvento}
                 onEliminar={eliminarEvento}
               />

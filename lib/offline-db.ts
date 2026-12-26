@@ -1,4 +1,12 @@
-import type { Alerta, Animal, Evento, Fecha, MotivoBaja, PerfilUsuario } from './types'
+import type {
+  Alerta,
+  Animal,
+  Evento,
+  Fecha,
+  MotivoBaja,
+  PerfilUsuario,
+  SolicitudCambio,
+} from './types'
 
 const DB_NAME = 'hatoalerta-offline'
 const DB_VERSION = 1
@@ -11,6 +19,7 @@ export interface CacheFinca {
   animales: Animal[]
   eventos: Evento[]
   alertas: Alerta[]
+  solicitudes?: SolicitudCambio[]
   actualizadoEn: string
 }
 
@@ -23,6 +32,7 @@ export type TipoOperacionCola =
   | 'EDITAR_EVENTO'
   | 'ELIMINAR_EVENTO'
   | 'MARCAR_HECHA'
+  | 'CREAR_SOLICITUD'
 
 export interface PayloadsCola {
   AGREGAR_VACA: {
@@ -66,6 +76,9 @@ export interface PayloadsCola {
   }
   MARCAR_HECHA: {
     alertaId: string
+  }
+  CREAR_SOLICITUD: {
+    solicitud: SolicitudCambio
   }
 }
 

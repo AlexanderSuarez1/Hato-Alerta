@@ -6,6 +6,10 @@ import { toast } from 'sonner'
 import { AlertTriangle, ChevronRight, MessageCircle, PartyPopper } from 'lucide-react'
 import { AlertaItem, textoRelativo } from '@/components/alerta-item'
 import { PushToggle } from '@/components/push-toggle'
+import {
+  SolicitudesMayordomo,
+  SolicitudesPropietario,
+} from '@/components/solicitudes-panel'
 import { diasEntre, formatearFecha } from '@/lib/fechas'
 import { diasAbiertos, enRiesgo, nivelAlerta, ordenarAlertas } from '@/lib/rules'
 import { useHato } from '@/lib/store'
@@ -20,7 +24,13 @@ export function HoyView() {
     setMarcandoId(alertaId)
     const resultado = await marcarHecha(alertaId)
     setMarcandoId(null)
-    if (!resultado.ok) toast.error(resultado.error)
+    if (!resultado.ok) {
+      toast.error(resultado.error)
+      return
+    }
+    if (resultado.pendienteAprobacion) {
+      toast.success('Enviado al propietario para confirmación')
+    }
   }
 
   const activas = animales.filter((a) => a.activa)
@@ -64,6 +74,9 @@ export function HoyView() {
   return (
     <div className="flex flex-col gap-6">
       <PushToggle />
+
+      <SolicitudesPropietario />
+      <SolicitudesMayordomo mostrarResueltas />
 
       {enPeligro.length > 0 && (
         <section aria-labelledby="riesgo" className="flex flex-col gap-3">
