@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hatoalerta-v4'
+const CACHE_NAME = 'hatoalerta-v5'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -187,5 +187,57 @@ self.addEventListener('message', (event) => {
         }
       }
     }),
+  )
+})
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'HatoAlerta',
+    body: 'Tienes avisos pendientes en tu hato.',
+    url: '/hoy',
+  }
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json()
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || payload.url,
+      }
+    } catch {
+      payload.body = event.data.text() || payload.body
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: payload.url },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const destino = (event.notification.data && event.notification.data.url) || '/hoy'
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientes) => {
+        for (const cliente of clientes) {
+          const urlCliente = new URL(cliente.url)
+          if (urlCliente.origin === self.location.origin && 'focus' in cliente) {
+            if ('navigate' in cliente) {
+              return cliente.navigate(destino).then(() => cliente.focus())
+            }
+            return cliente.focus()
+          }
+        }
+        return self.clients.openWindow(destino)
+      }),
   )
 })

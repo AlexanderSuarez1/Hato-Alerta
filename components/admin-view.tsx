@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { KeyRound, LogOut, Mail, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bell, KeyRound, LogOut, Mail, Plus, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -648,6 +648,35 @@ export function AdminView({ adminNombre }: { adminNombre: string }) {
   const [plan, setPlan] = useState('trial')
   const [limiteAnimales, setLimiteAnimales] = useState('50')
   const [creando, setCreando] = useState(false)
+  const [despachando, setDespachando] = useState(false)
+
+  async function despacharAvisos() {
+    if (despachando) return
+    setDespachando(true)
+    try {
+      const res = await fetch('/api/miepoleo/enviar-alertas', { method: 'POST' })
+      const data = (await res.json().catch(() => ({}))) as {
+        fincasNotificadas?: number
+        enviosExitosos?: number
+        suscripcionesLimpiadas?: number
+        error?: string
+      }
+      if (!res.ok) {
+        toast.error(data.error ?? 'No se pudieron despachar las alertas.')
+        return
+      }
+      const fincasCount = data.fincasNotificadas ?? 0
+      const envios = data.enviosExitosos ?? 0
+      const limpiadas = data.suscripcionesLimpiadas ?? 0
+      toast.success(
+        `Avisos despachados: ${fincasCount} ${fincasCount === 1 ? 'finca' : 'fincas'} · ${envios} ${envios === 1 ? 'dispositivo' : 'dispositivos'}${limpiadas > 0 ? ` · ${limpiadas} expiradas limpiadas` : ''}`,
+      )
+    } catch {
+      toast.error('Error de conexión al despachar alertas.')
+    } finally {
+      setDespachando(false)
+    }
+  }
 
   const cargarFincas = useCallback(async () => {
     setCargando(true)
@@ -738,6 +767,30 @@ export function AdminView({ adminNombre }: { adminNombre: string }) {
       </header>
 
       <main className="flex flex-1 flex-col gap-8 px-4 py-6">
+        <section
+          aria-labelledby="alertas-diarias"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 bg-card p-4"
+        >
+          <div>
+            <h2 id="alertas-diarias" className="font-heading text-xl font-bold">
+              Alertas diarias
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Envía los avisos vencidos y próximos a los dispositivos suscritos.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={despachando}
+            onClick={() => void despacharAvisos()}
+            className="h-11 gap-2 rounded-xl font-bold"
+          >
+            <Bell className="size-4" aria-hidden />
+            {despachando ? 'Enviando…' : 'Despachar avisos ahora'}
+          </Button>
+        </section>
+
         <section
           aria-labelledby="nueva-finca"
           className="flex flex-col gap-4 rounded-2xl border-2 bg-card p-5"

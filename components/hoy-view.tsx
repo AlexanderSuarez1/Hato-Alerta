@@ -3,14 +3,16 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { AlertTriangle, ChevronRight, PartyPopper } from 'lucide-react'
-import { AlertaItem } from '@/components/alerta-item'
+import { AlertTriangle, ChevronRight, MessageCircle, PartyPopper } from 'lucide-react'
+import { AlertaItem, textoRelativo } from '@/components/alerta-item'
+import { PushToggle } from '@/components/push-toggle'
+import { diasEntre, formatearFecha } from '@/lib/fechas'
 import { diasAbiertos, enRiesgo, nivelAlerta, ordenarAlertas } from '@/lib/rules'
 import { useHato } from '@/lib/store'
-import { etiquetaAviso } from '@/lib/validacion'
+import { etiquetaAviso, etiquetaVaca } from '@/lib/validacion'
 
 export function HoyView() {
-  const { animales, alertas, hoy, marcarHecha } = useHato()
+  const { animales, alertas, hoy, usuario, marcarHecha } = useHato()
   const [marcandoId, setMarcandoId] = useState<string | null>(null)
 
   async function completar(alertaId: string) {
@@ -24,10 +26,11 @@ export function HoyView() {
   const activas = animales.filter((a) => a.activa)
   const enPeligro = activas.filter((a) => enRiesgo(a, hoy))
   const idsVigentes = new Set(activas.map((a) => a.id))
-  const vistas = new Set<string>()
-  const pendientes = ordenarAlertas(
+  const todasPendientes = ordenarAlertas(
     alertas.filter((a) => a.estado === 'Pendiente' && idsVigentes.has(a.animalId)),
-  ).filter((a) => {
+  )
+  const vistas = new Set<string>()
+  const pendientes = todasPendientes.filter((a) => {
     if (vistas.has(a.animalId)) return false
     vistas.add(a.animalId)
     return true
@@ -35,8 +38,33 @@ export function HoyView() {
   const animalDe = (id: string) =>
     activas.find((a) => a.id === id) ?? { numero: '?', nombre: '' }
 
+  const urgentes = todasPendientes.filter((a) => {
+    const nivel = nivelAlerta(a, hoy)
+    return nivel === 'vencida' || nivel === 'proxima'
+  })
+
+  const urlWhatsApp = (() => {
+    if (urgentes.length === 0) return null
+    const nombreFinca = usuario?.fincaNombre ?? 'Mi finca'
+    const lineas = urgentes.map((a) => {
+      const vaca = animalDe(a.animalId)
+      const rel = textoRelativo(diasEntre(hoy, a.fecha))
+      return `- ${etiquetaVaca(vaca)}: ${a.tipo} (${rel})`
+    })
+    const mensaje = [
+      `HatoAlerta · ${nombreFinca}`,
+      `Fecha: ${formatearFecha(hoy)}`,
+      '',
+      'Alertas urgentes:',
+      ...lineas,
+    ].join('\n')
+    return `https://wa.me/?text=${encodeURIComponent(mensaje)}`
+  })()
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
+      <PushToggle />
+
       {enPeligro.length > 0 && (
         <section aria-labelledby="riesgo" className="flex flex-col gap-3">
           <h2 id="riesgo" className="font-heading text-2xl font-bold text-destructive">
@@ -67,9 +95,22 @@ export function HoyView() {
       )}
 
       <section aria-labelledby="alertas" className="flex flex-col gap-3">
-        <h2 id="alertas" className="font-heading text-2xl font-bold">
-          Tareas pendientes
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="alertas" className="font-heading text-2xl font-bold">
+            Tareas pendientes
+          </h2>
+          {urlWhatsApp && (
+            <a
+              href={urlWhatsApp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border bg-card px-3 text-xs font-bold text-primary hover:bg-muted"
+            >
+              <MessageCircle className="size-4" aria-hidden />
+              Compartir por WhatsApp
+            </a>
+          )}
+        </div>
         {pendientes.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center">
             <PartyPopper className="size-10 text-primary" aria-hidden />
