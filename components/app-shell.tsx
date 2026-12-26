@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, type ReactNode } from 'react'
-import { CalendarCheck, ClipboardList, LogOut, PawPrint, ShieldAlert } from 'lucide-react'
+import { CalendarCheck, ClipboardList, LogOut, ShieldAlert } from 'lucide-react'
+import { VacaIcon } from '@/components/icons/vaca-icon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useHato } from '@/lib/store'
@@ -18,7 +19,7 @@ const ETIQUETA_ROL: Record<Rol, string> = {
 
 const PESTANAS = [
   { href: '/hoy', texto: 'Hoy', icono: CalendarCheck },
-  { href: '/hato', texto: 'Hato', icono: PawPrint },
+  { href: '/hato', texto: 'Hato', icono: VacaIcon },
   { href: '/reporte', texto: 'Reporte', icono: ClipboardList },
 ]
 
@@ -111,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <li key={href} className="flex-1">
                 <Link
                   href={href}
+                  prefetch={true}
                   aria-current={activa ? 'page' : undefined}
                   className={cn(
                     'flex h-16 flex-col items-center justify-center gap-1 text-sm font-bold',

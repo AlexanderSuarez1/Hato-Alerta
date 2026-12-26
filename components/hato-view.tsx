@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, Plus, Search } from 'lucide-react'
 import { EstadoBadge } from '@/components/estado-badge'
@@ -20,15 +20,18 @@ export function HatoView() {
   const [agregando, setAgregando] = useState(false)
   const [verBajas, setVerBajas] = useState(false)
 
-  const activas = animales.filter((a) => a.activa)
-  const dadasDeBaja = animales.filter((a) => !a.activa)
+  const activas = useMemo(() => animales.filter((a) => a.activa), [animales])
+  const dadasDeBaja = useMemo(() => animales.filter((a) => !a.activa), [animales])
   const base = verBajas ? dadasDeBaja : activas
 
-  const lista = base
-    .filter((a) =>
-      `${a.numero} ${a.nombre}`.toLowerCase().includes(busqueda.trim().toLowerCase()),
-    )
-    .sort((a, b) => a.numero.localeCompare(b.numero, 'es', { numeric: true }))
+  const lista = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase()
+    return base
+      .filter((a) =>
+        `${a.numero} ${a.nombre}`.toLowerCase().includes(termino),
+      )
+      .sort((a, b) => a.numero.localeCompare(b.numero, 'es', { numeric: true }))
+  }, [base, busqueda])
 
   if (agregando) return <VacaForm onTerminar={() => setAgregando(false)} />
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Download, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,13 +28,23 @@ function escaparCSV(valor: string | number): string {
 
 export function ReporteView() {
   const { animales, alertas, hoy, usuario } = useHato()
-  const activas = animales.filter((a) => a.activa)
-  const idsActivas = new Set(activas.map((a) => a.id))
-  const r = resumenHato(activas, hoy)
-  const riesgo = activas.filter((a) => enRiesgo(a, hoy))
-  const pendientes = alertas.filter(
-    (a) => a.estado === 'Pendiente' && idsActivas.has(a.animalId),
-  ).length
+  const activas = useMemo(() => animales.filter((a) => a.activa), [animales])
+  const idsActivas = useMemo(
+    () => new Set(activas.map((a) => a.id)),
+    [activas],
+  )
+  const r = useMemo(() => resumenHato(activas, hoy), [activas, hoy])
+  const riesgo = useMemo(
+    () => activas.filter((a) => enRiesgo(a, hoy)),
+    [activas, hoy],
+  )
+  const pendientes = useMemo(
+    () =>
+      alertas.filter(
+        (a) => a.estado === 'Pendiente' && idsActivas.has(a.animalId),
+      ).length,
+    [alertas, idsActivas],
+  )
 
   function exportarCSV() {
     const encabezados = [

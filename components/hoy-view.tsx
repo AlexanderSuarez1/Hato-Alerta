@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { AlertTriangle, ChevronRight, MessageCircle, PartyPopper } from 'lucide-react'
@@ -33,31 +33,51 @@ export function HoyView() {
     }
   }
 
-  const activas = animales.filter((a) => a.activa)
-  const enPeligro = activas.filter((a) => enRiesgo(a, hoy))
-  const idsVigentes = new Set(activas.map((a) => a.id))
-  const todasPendientes = ordenarAlertas(
-    alertas.filter((a) => a.estado === 'Pendiente' && idsVigentes.has(a.animalId)),
+  const activas = useMemo(() => animales.filter((a) => a.activa), [animales])
+
+  const animalesPorId = useMemo(
+    () => new Map(activas.map((a) => [a.id, a])),
+    [activas],
   )
-  const vistas = new Set<string>()
-  const pendientes = todasPendientes.filter((a) => {
-    if (vistas.has(a.animalId)) return false
-    vistas.add(a.animalId)
-    return true
-  })
-  const animalDe = (id: string) =>
-    activas.find((a) => a.id === id) ?? { numero: '?', nombre: '' }
 
-  const urgentes = todasPendientes.filter((a) => {
-    const nivel = nivelAlerta(a, hoy)
-    return nivel === 'vencida' || nivel === 'proxima'
-  })
+  const enPeligro = useMemo(
+    () => activas.filter((a) => enRiesgo(a, hoy)),
+    [activas, hoy],
+  )
 
-  const urlWhatsApp = (() => {
+  const todasPendientes = useMemo(
+    () =>
+      ordenarAlertas(
+        alertas.filter(
+          (a) => a.estado === 'Pendiente' && animalesPorId.has(a.animalId),
+        ),
+      ),
+    [alertas, animalesPorId],
+  )
+
+  const pendientes = useMemo(() => {
+    const vistas = new Set<string>()
+    return todasPendientes.filter((a) => {
+      if (vistas.has(a.animalId)) return false
+      vistas.add(a.animalId)
+      return true
+    })
+  }, [todasPendientes])
+
+  const urgentes = useMemo(
+    () =>
+      todasPendientes.filter((a) => {
+        const nivel = nivelAlerta(a, hoy)
+        return nivel === 'vencida' || nivel === 'proxima'
+      }),
+    [todasPendientes, hoy],
+  )
+
+  const urlWhatsApp = useMemo(() => {
     if (urgentes.length === 0) return null
     const nombreFinca = usuario?.fincaNombre ?? 'Mi finca'
     const lineas = urgentes.map((a) => {
-      const vaca = animalDe(a.animalId)
+      const vaca = animalesPorId.get(a.animalId) ?? { numero: '?', nombre: '' }
       const rel = textoRelativo(diasEntre(hoy, a.fecha))
       return `- ${etiquetaVaca(vaca)}: ${a.tipo} (${rel})`
     })
@@ -69,7 +89,7 @@ export function HoyView() {
       ...lineas,
     ].join('\n')
     return `https://wa.me/?text=${encodeURIComponent(mensaje)}`
-  })()
+  }, [urgentes, usuario?.fincaNombre, animalesPorId, hoy])
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,7 +158,9 @@ export function HoyView() {
               <AlertaItem
                 key={alerta.id}
                 alerta={alerta}
-                animal={animalDe(alerta.animalId)}
+                animal={
+                  animalesPorId.get(alerta.animalId) ?? { numero: '?', nombre: '' }
+                }
                 nivel={nivelAlerta(alerta, hoy)}
                 hoy={hoy}
                 guardando={marcandoId === alerta.id}

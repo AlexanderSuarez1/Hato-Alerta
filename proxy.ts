@@ -11,6 +11,12 @@ function redirigirConCookies(
   return respuesta
 }
 
+function tieneCookieSesionSupabase(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith('sb-') && c.name.includes('-auth-token'))
+}
+
 export async function proxy(request: NextRequest) {
   const ruta = request.nextUrl.pathname
   if (ruta === '/auth/callback') {
@@ -18,19 +24,38 @@ export async function proxy(request: NextRequest) {
   }
 
   const esAdmin = ruta === '/miepoleo' || ruta.startsWith('/miepoleo/')
-  const esProtegida =
+  const esOperativa =
     ruta === '/hoy' ||
     ruta === '/hato' ||
     ruta.startsWith('/hato/') ||
     ruta === '/vaca' ||
-    ruta === '/reporte' ||
-    ruta === '/nueva-clave' ||
-    esAdmin
+    ruta === '/reporte'
+  const esProtegida = esOperativa || ruta === '/nueva-clave' || esAdmin
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
   if (!supabaseUrl || !supabaseAnonKey) {
+    if (esProtegida) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return NextResponse.next({ request })
+  }
+
+  const tieneCookie = tieneCookieSesionSupabase(request)
+  const esPrefetch =
+    request.headers.get('next-router-prefetch') === '1' ||
+    request.headers.get('purpose') === 'prefetch'
+
+  // Evita llamadas de red a Supabase al precargar pestañas operativas
+  if (esPrefetch && esOperativa) {
+    if (!tieneCookie) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return NextResponse.next({ request })
+  }
+
+  if (!tieneCookie && !esAdmin) {
     if (esProtegida) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
