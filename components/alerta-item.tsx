@@ -51,7 +51,7 @@ export function AlertaItem({
     >
       <div className="min-w-0">
         <Link
-          href={`/hato/${alerta.animalId}`}
+          href={`/vaca?id=${alerta.animalId}`}
           className="font-heading text-xl font-bold underline-offset-4 hover:underline"
         >
           {etiquetaAviso(animal)}

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useHato } from '@/lib/store'
 import type { Rol } from '@/lib/types'
-import { OnlineBadge } from '@/components/online-badge'
+import { InstallButton, OnlineBadge } from '@/components/online-badge'
 
 const ETIQUETA_ROL: Record<Rol, string> = {
   super_admin: 'Admin',
@@ -71,25 +71,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col print:max-w-none">
       <header className="sticky top-0 z-20 bg-primary px-4 pt-3 pb-3 text-primary-foreground print:hidden">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
           <h1 className="font-heading text-2xl font-bold tracking-tight">
             HatoAlerta
           </h1>
-          <button
-            type="button"
-            onClick={async () => {
-              await salir()
-              router.replace('/login')
-              router.refresh()
-            }}
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-primary-foreground/15"
-            aria-label={`Salir de la sesión de ${rolTexto}`}
-          >
-            {rolTexto}
-            <LogOut className="size-4" aria-hidden />
-          </button>
+          <div className="flex items-center gap-1">
+            <InstallButton />
+            <button
+              type="button"
+              onClick={async () => {
+                await salir()
+                router.replace('/login')
+                router.refresh()
+              }}
+              className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-primary-foreground/15"
+              aria-label={`Salir de la sesión de ${rolTexto}`}
+            >
+              {rolTexto}
+              <LogOut className="size-4" aria-hidden />
+            </button>
+          </div>
         </div>
-        <OnlineBadge />
+        {usuario.rol !== 'super_admin' && <OnlineBadge />}
       </header>
 
       <main className="flex-1 px-4 pt-5 pb-28 print:p-0 print:pb-0">{children}</main>
@@ -100,7 +103,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <ul className="mx-auto flex max-w-lg">
           {PESTANAS.map(({ href, texto, icono: Icono }) => {
-            const activa = ruta === href || ruta.startsWith(`${href}/`)
+            const activa =
+              ruta === href ||
+              ruta.startsWith(`${href}/`) ||
+              (href === '/hato' && ruta === '/vaca')
             return (
               <li key={href} className="flex-1">
                 <Link

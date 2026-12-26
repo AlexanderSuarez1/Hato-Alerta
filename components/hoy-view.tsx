@@ -46,7 +46,7 @@ export function HoyView() {
             {enPeligro.map((a) => (
               <li key={a.id}>
                 <Link
-                  href={`/hato/${a.id}`}
+                  href={`/vaca?id=${a.id}`}
                   className="flex items-center gap-3 rounded-2xl bg-destructive p-4 text-background"
                 >
                   <AlertTriangle className="size-8 shrink-0" aria-hidden />

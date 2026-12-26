@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Bricolage_Grotesque, Nunito } from 'next/font/google'
 import { HatoProvider } from '@/lib/store'
+import { SwRegister } from '@/components/sw-register'
 import { Toaster } from '@/components/ui/sonner'
 import './globals.css'
 
@@ -14,6 +15,15 @@ export const metadata: Metadata = {
   title: 'HatoAlerta · Planificador de reproducción',
   description:
     'Planifica partos, celos, servicios y tactos de tu hato lechero. Avisos claros para pequeños productores.',
+  appleWebApp: {
+    capable: true,
+    title: 'HatoAlerta',
+    statusBarStyle: 'default',
+  },
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/apple-touch-icon.png',
+  },
 }
 
 export const viewport: Viewport = {
@@ -32,6 +42,7 @@ export default function RootLayout({
     >
       <body className="font-sans antialiased">
         <HatoProvider>
+          <SwRegister />
           {children}
           <Toaster position="top-center" />
         </HatoProvider>

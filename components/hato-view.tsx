@@ -113,7 +113,7 @@ export function HatoView() {
             return (
               <li key={a.id}>
                 <Link
-                  href={`/hato/${a.id}`}
+                  href={`/vaca?id=${a.id}`}
                   className={cn(
                     'flex items-center gap-3 rounded-2xl border-2 p-4',
                     !a.activa
