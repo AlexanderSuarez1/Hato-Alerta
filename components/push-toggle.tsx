@@ -69,7 +69,7 @@ export function PushToggle() {
 
   async function activar() {
     if (procesando) return
-    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
     if (!vapidPublicKey) {
       toast.error('Falta configurar la clave pública de notificaciones.')
       return

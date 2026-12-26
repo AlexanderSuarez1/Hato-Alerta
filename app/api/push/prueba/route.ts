@@ -43,8 +43,14 @@ export async function POST() {
       body: 'Las notificaciones de tu hato están activas en este dispositivo.',
       url: '/hoy',
     })
-    if (res.ok) enviados += 1
-    else if (res.expirada) idsExpirados.push(sub.id)
+    if (res.ok) {
+      enviados += 1
+    } else {
+      if (res.diagnostico) {
+        console.error('[push/prueba] Fallo al enviar notificación:', res.diagnostico)
+      }
+      if (res.expirada) idsExpirados.push(sub.id)
+    }
   }
 
   if (idsExpirados.length > 0) {

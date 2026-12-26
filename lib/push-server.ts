@@ -35,18 +35,57 @@ function fechaHoyBogota(): Fecha {
 }
 
 function configurarVapid(): boolean {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-  const privateKey = process.env.VAPID_PRIVATE_KEY
-  const subject = process.env.VAPID_SUBJECT || 'mailto:soporte@hatoalerta.com'
-  if (!publicKey || !privateKey) return false
-  setVapidDetails(subject, publicKey, privateKey)
-  return true
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ?? ''
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() ?? ''
+  const subject =
+    process.env.VAPID_SUBJECT?.trim() || 'mailto:soporte@hatoalerta.com'
+
+  if (!publicKey) {
+    console.error('[push] Falta NEXT_PUBLIC_VAPID_PUBLIC_KEY')
+    return false
+  }
+  if (!privateKey) {
+    console.error('[push] Falta VAPID_PRIVATE_KEY')
+    return false
+  }
+  if (!subject.startsWith('mailto:') && !subject.startsWith('https://')) {
+    console.error('[push] VAPID_SUBJECT debe iniciar con mailto: o https://')
+    return false
+  }
+
+  try {
+    setVapidDetails(subject, publicKey, privateKey)
+    return true
+  } catch (err) {
+    console.error('[push] Error configurando VAPID:', {
+      message: err instanceof Error ? err.message : String(err),
+    })
+    return false
+  }
+}
+
+function obtenerHostname(endpoint: string): string {
+  try {
+    return new URL(endpoint).hostname
+  } catch {
+    return 'invalido'
+  }
+}
+
+export interface ErrorPushDiagnostico {
+  statusCode: number
+  message: string
+  body: string | null
+  hostname: string
 }
 
 export async function enviarNotificacionPush(
   suscripcion: Pick<SuscripcionPushRow, 'endpoint' | 'p256dh' | 'auth'>,
   payload: PayloadPush,
-): Promise<{ ok: true } | { ok: false; expirada: boolean }> {
+): Promise<
+  | { ok: true }
+  | { ok: false; expirada: boolean; diagnostico?: ErrorPushDiagnostico }
+> {
   if (!configurarVapid()) {
     return { ok: false, expirada: false }
   }
@@ -68,7 +107,21 @@ export async function enviarNotificacionPush(
       typeof err === 'object' && err !== null && 'statusCode' in err
         ? Number((err as { statusCode: unknown }).statusCode)
         : 0
-    return { ok: false, expirada: statusCode === 404 || statusCode === 410 }
+    const body =
+      typeof err === 'object' && err !== null && 'body' in err
+        ? String((err as { body: unknown }).body ?? '')
+        : null
+    const message = err instanceof Error ? err.message : String(err)
+    return {
+      ok: false,
+      expirada: statusCode === 404 || statusCode === 410,
+      diagnostico: {
+        statusCode,
+        message,
+        body,
+        hostname: obtenerHostname(suscripcion.endpoint),
+      },
+    }
   }
 }
 

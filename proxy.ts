@@ -46,9 +46,10 @@ export async function proxy(request: NextRequest) {
   const esPrefetch =
     request.headers.get('next-router-prefetch') === '1' ||
     request.headers.get('purpose') === 'prefetch'
+  const esTransicionRsc = request.headers.get('rsc') === '1'
 
-  // Evita llamadas de red a Supabase al precargar pestañas operativas
-  if (esPrefetch && esOperativa) {
+  // Evita llamadas de red a Supabase en prefetches y cambios cliente entre pestañas operativas
+  if ((esPrefetch || esTransicionRsc) && esOperativa) {
     if (!tieneCookie) {
       return NextResponse.redirect(new URL('/login', request.url))
     }

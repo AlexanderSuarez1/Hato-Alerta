@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarCheck, ClipboardList, LogOut, ShieldAlert } from 'lucide-react'
 import { VacaIcon } from '@/components/icons/vaca-icon'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { listo, usuario, salir } = useHato()
   const router = useRouter()
   const ruta = usePathname()
+  const [rutaPendiente, setRutaPendiente] = useState<string | null>(null)
+
+  useEffect(() => {
+    setRutaPendiente(null)
+  }, [ruta])
 
   useEffect(() => {
     if (listo && !usuario) router.replace('/login')
@@ -104,15 +109,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <ul className="mx-auto flex max-w-lg">
           {PESTANAS.map(({ href, texto, icono: Icono }) => {
+            const rutaActual = rutaPendiente ?? ruta
             const activa =
-              ruta === href ||
-              ruta.startsWith(`${href}/`) ||
-              (href === '/hato' && ruta === '/vaca')
+              rutaActual === href ||
+              rutaActual.startsWith(`${href}/`) ||
+              (href === '/hato' && rutaActual === '/vaca')
             return (
               <li key={href} className="flex-1">
                 <Link
                   href={href}
                   prefetch={true}
+                  onClick={() => {
+                    if (ruta !== href) setRutaPendiente(href)
+                  }}
                   aria-current={activa ? 'page' : undefined}
                   className={cn(
                     'flex h-16 flex-col items-center justify-center gap-1 text-sm font-bold',
