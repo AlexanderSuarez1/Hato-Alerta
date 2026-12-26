@@ -4,19 +4,14 @@ import { useEffect, useState } from 'react'
 import { Bell, BellOff, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  limpiarSyncPush,
+  marcarSyncPush,
+  sincronizarSuscripcionPush,
+  soportadoPush,
+  urlBase64ToUint8Array,
+} from '@/lib/push-client'
 import { useHato } from '@/lib/store'
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replaceAll('-', '+').replaceAll('_', '/')
-  const rawData = window.atob(base64)
-  const buffer = new ArrayBuffer(rawData.length)
-  const output = new Uint8Array(buffer)
-  for (let i = 0; i < rawData.length; i += 1) {
-    output[i] = rawData.charCodeAt(i)
-  }
-  return output
-}
 
 type EstadoPush = 'cargando' | 'no-soportado' | 'bloqueado' | 'inactivo' | 'activo'
 
@@ -26,38 +21,30 @@ export function PushToggle() {
   const [procesando, setProcesando] = useState(false)
 
   useEffect(() => {
+    if (
+      !usuario ||
+      (usuario.rol !== 'propietario' && usuario.rol !== 'mayordomo')
+    ) {
+      return
+    }
+
     let cancelado = false
+    const userId = usuario.id
 
     async function revisar() {
-      if (
-        typeof window === 'undefined' ||
-        !('serviceWorker' in navigator) ||
-        !('PushManager' in window) ||
-        !('Notification' in window)
-      ) {
+      if (!soportadoPush()) {
         if (!cancelado) setEstado('no-soportado')
         return
       }
-
-      if (Notification.permission === 'denied') {
-        if (!cancelado) setEstado('bloqueado')
-        return
-      }
-
-      try {
-        const reg = await navigator.serviceWorker.ready
-        const sub = await reg.pushManager.getSubscription()
-        if (!cancelado) setEstado(sub ? 'activo' : 'inactivo')
-      } catch {
-        if (!cancelado) setEstado('no-soportado')
-      }
+      const resultado = await sincronizarSuscripcionPush(userId)
+      if (!cancelado) setEstado(resultado)
     }
 
     void revisar()
     return () => {
       cancelado = true
     }
-  }, [])
+  }, [usuario?.id, usuario?.rol])
 
   if (
     !usuario ||
@@ -68,7 +55,7 @@ export function PushToggle() {
   }
 
   async function activar() {
-    if (procesando) return
+    if (procesando || !usuario) return
     const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
     if (!vapidPublicKey) {
       toast.error('Falta configurar la clave pública de notificaciones.')
@@ -103,6 +90,7 @@ export function PushToggle() {
         return
       }
 
+      marcarSyncPush(usuario.id, sub.endpoint)
       setEstado('activo')
       toast.success('Avisos activados en este dispositivo')
     } catch {
@@ -126,6 +114,7 @@ export function PushToggle() {
         })
         await sub.unsubscribe()
       }
+      limpiarSyncPush()
       setEstado('inactivo')
       toast.success('Avisos desactivados en este dispositivo')
     } catch {

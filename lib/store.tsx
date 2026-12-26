@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { formatearFecha, hoy as hoyISO } from './fechas'
+import { desvincularPushAlSalir } from './push-client'
 import {
   contarColaFinca,
   eliminarOperacionCola,
@@ -1134,6 +1135,7 @@ export function HatoProvider({ children }: { children: ReactNode }) {
   const salir = useCallback(async () => {
     const fincaId = usuarioRef.current?.fincaId ?? undefined
     precacheadoRef.current = null
+    await desvincularPushAlSalir()
     await limpiarCacheFinca(fincaId)
     if (tieneConfigSupabase() && navigator.onLine) {
       try {

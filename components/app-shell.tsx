@@ -7,6 +7,7 @@ import { CalendarCheck, ClipboardList, LogOut, ShieldAlert } from 'lucide-react'
 import { VacaIcon } from '@/components/icons/vaca-icon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { sincronizarSuscripcionPush } from '@/lib/push-client'
 import { useHato } from '@/lib/store'
 import type { Rol } from '@/lib/types'
 import { InstallButton, OnlineBadge } from '@/components/online-badge'
@@ -36,6 +37,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (listo && !usuario) router.replace('/login')
   }, [listo, usuario, router])
+
+  useEffect(() => {
+    if (
+      !usuario ||
+      !usuario.fincaActiva ||
+      (usuario.rol !== 'propietario' && usuario.rol !== 'mayordomo')
+    ) {
+      return
+    }
+    void sincronizarSuscripcionPush(usuario.id)
+  }, [usuario?.id, usuario?.rol, usuario?.fincaActiva])
 
   if (!listo || !usuario) {
     return (
