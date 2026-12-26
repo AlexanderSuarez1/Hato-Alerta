@@ -2,6 +2,44 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
+const HOSTS_PUSH_PERMITIDOS = [
+  'fcm.googleapis.com',
+  'push.services.mozilla.com',
+  'push.apple.com',
+  'notify.windows.com',
+  'push.samsungosp.com',
+]
+
+const BASE64URL = /^[A-Za-z0-9_-]+$/
+
+function esEndpointValido(endpoint: string): boolean {
+  if (!endpoint || endpoint.length > 1000) return false
+  let url: URL
+  try {
+    url = new URL(endpoint)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port !== '') {
+    return false
+  }
+  const host = url.hostname.toLowerCase()
+  return HOSTS_PUSH_PERMITIDOS.some(
+    (permitido) => host === permitido || host.endsWith(`.${permitido}`),
+  )
+}
+
+function esSuscripcionValida(endpoint: string, p256dh: string, auth: string): boolean {
+  if (!esEndpointValido(endpoint)) return false
+  if (p256dh.length < 40 || p256dh.length > 200 || !BASE64URL.test(p256dh)) {
+    return false
+  }
+  if (auth.length < 16 || auth.length > 64 || !BASE64URL.test(auth)) {
+    return false
+  }
+  return true
+}
+
 async function obtenerUsuarioOperativo() {
   const supabase = await createClient()
   const {
@@ -51,9 +89,9 @@ export async function POST(request: Request) {
     typeof body.keys?.p256dh === 'string' ? body.keys.p256dh.trim() : ''
   const auth = typeof body.keys?.auth === 'string' ? body.keys.auth.trim() : ''
 
-  if (!endpoint || !p256dh || !auth) {
+  if (!esSuscripcionValida(endpoint, p256dh, auth)) {
     return NextResponse.json(
-      { error: 'Datos de suscripción incompletos.' },
+      { error: 'Datos de suscripción inválidos.' },
       { status: 400 },
     )
   }
@@ -107,7 +145,7 @@ export async function DELETE(request: Request) {
   }
 
   const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : ''
-  if (!endpoint) {
+  if (!endpoint || endpoint.length > 1000) {
     return NextResponse.json({ error: 'Endpoint requerido.' }, { status: 400 })
   }
 

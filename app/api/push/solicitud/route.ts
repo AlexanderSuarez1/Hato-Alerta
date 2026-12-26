@@ -42,6 +42,12 @@ export async function POST(request: Request) {
   if (!resumen) {
     return NextResponse.json({ error: 'Resumen requerido.' }, { status: 400 })
   }
+  if (resumen.length > 200) {
+    return NextResponse.json(
+      { error: 'El resumen supera el límite permitido.' },
+      { status: 400 },
+    )
+  }
 
   if (
     !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
