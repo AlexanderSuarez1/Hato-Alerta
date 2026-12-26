@@ -31,7 +31,7 @@ export async function proxy(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    if (ruta === '/' || esProtegida) {
+    if (esProtegida) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
     return NextResponse.next({ request })
@@ -58,7 +58,7 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user && (ruta === '/' || esProtegida)) {
+  if (!user && esProtegida) {
     return redirigirConCookies('/login', request, response)
   }
 

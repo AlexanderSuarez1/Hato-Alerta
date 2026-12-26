@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hatoalerta-v5'
+const CACHE_NAME = 'hatoalerta-v6'
 
 self.addEventListener('install', () => {
   self.skipWaiting()

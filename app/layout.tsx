@@ -11,10 +11,22 @@ const bricolage = Bricolage_Grotesque({
   variable: '--font-bricolage',
 })
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+
 export const metadata: Metadata = {
+  metadataBase: new URL(appUrl),
   title: 'HatoAlerta · Planificador de reproducción',
   description:
     'Planifica partos, celos, servicios y tactos de tu hato lechero. Avisos claros para pequeños productores.',
+  openGraph: {
+    type: 'website',
+    locale: 'es_CO',
+    siteName: 'HatoAlerta',
+    title: 'HatoAlerta · Planificador de reproducción',
+    description:
+      'Control de partos, celos, secados y tactos. Funciona sin señal en el potrero y con aprobación del propietario.',
+    images: [{ url: '/icons/icon-512.png', width: 512, height: 512 }],
+  },
   appleWebApp: {
     capable: true,
     title: 'HatoAlerta',
